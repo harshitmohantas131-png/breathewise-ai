@@ -113,25 +113,103 @@ breathewise-ai/
 
 ---
 
-## 6. Provider-Independent AQI Architecture & Scientific Scale Integrity
+## 6. Live Air Quality Ingestion Architecture (Level 1 Implementation)
 
-The frontend and business core never couple to specific 3rd-party APIs. All telemetry flows through the `IAirQualityProvider` contract:
+The system communicates with upstream providers exclusively through the server-side `IAirQualityProvider` contract implemented by `OpenWeatherProvider` (`src/lib/aq/providers/openweather-provider.ts`).
 
-```typescript
-export interface IAirQualityProvider {
-  readonly providerName: string;
-  getCurrentAirQuality(coords: { latitude: number; longitude: number }): Promise<AirQualityReading>;
-  getHourlyForecast(coords: { latitude: number; longitude: number }, hours?: number): Promise<HourlyForecastItem[]>;
-  resolveLocation(coords: { latitude: number; longitude: number }): Promise<GeoLocation>;
+### 6.1 Server-Side API Endpoints
+
+#### 1. Current Air Quality
+`GET /api/air-quality/current?lat=28.6139&lon=77.2090`
+- **Query Parameters:** `lat` (latitude, -90 to 90), `lon` (longitude, -180 to 180).
+- **Validation:** Enforced via Zod (`AirQualityQuerySchema`).
+- **Cache Policy:** 10-minute server TTL with `Cache-Control: public, s-maxage=600, stale-while-revalidate=120`.
+
+**Example Response (`/api/air-quality/current?lat=28.6139&lon=77.2090`):**
+```json
+{
+  "success": true,
+  "data": {
+    "scale": "openweather",
+    "aqi": 4,
+    "category": "poor",
+    "scaleCategory": {
+      "openWeatherIndex": 4,
+      "cpcb": "poor",
+      "usEpa": "unhealthy"
+    },
+    "dominantPollutant": "pm25",
+    "pollutants": {
+      "pm25": 85.34,
+      "pm10": 128.45,
+      "o3": 68.67,
+      "no2": 15.59,
+      "so2": 0.64,
+      "co": 201.94,
+      "nh3": 5.26
+    },
+    "location": {
+      "latitude": 28.6139,
+      "longitude": 77.209,
+      "city": "New Delhi",
+      "region": "National Capital Region",
+      "country": "India"
+    },
+    "timestamp": "2026-11-19T10:00:00.000Z",
+    "healthRecommendations": {
+      "generalPopulation": "Breathing discomfort to most people on prolonged exposure.",
+      "sensitiveGroups": "People with respiratory and cardiac illness should avoid prolonged outdoor exertion.",
+      "outdoorActivities": "avoid",
+      "maskRecommended": true,
+      "airPurifierRecommended": true
+    },
+    "provider": "OpenWeather",
+    "metadata": {
+      "averagingPeriod": "instantaneous",
+      "isOfficial24HrCPCBNAQIAvailable": false,
+      "cpcbUnavailabilityReason": "Official CPCB NAQI requires 24-hour time-weighted averaging for at least 3 pollutants with PM10/PM2.5. OpenWeather provides instantaneous readings only.",
+      "indicativeSubIndices": {
+        "cpcbPM25SubIndex": 215,
+        "cpcbPM10SubIndex": 118,
+        "usEpaPM25AQI": 166
+      },
+      "rawProviderIndex": 4,
+      "pollutantUnits": {
+        "pm25": "µg/m³",
+        "pm10": "µg/m³",
+        "o3": "µg/m³",
+        "no2": "µg/m³",
+        "so2": "µg/m³",
+        "co": "µg/m³",
+        "nh3": "µg/m³",
+        "no": "µg/m³"
+      }
+    }
+  }
 }
 ```
 
-### Scientific Scales Distinctly Managed:
-1. **India CPCB NAQI (0-500+):** 6 official tiers (*Good, Satisfactory, Moderate, Poor, Very Poor, Severe*) calibrated to Indian meteorological and urban smog standards.
-2. **US EPA AQI (0-500):** 6 tiers (*Good, Moderate, Unhealthy for Sensitive, Unhealthy, Very Unhealthy, Hazardous*).
-3. **OpenWeather API Qualitative Rating (1-5):** Evaluated strictly as a secondary qualitative indicator; raw concentrations are converted through the CPCB or US EPA interpolation formulas rather than conflating 1-5 with 0-500 AQI.
+#### 2. Hourly Air Quality Forecast
+`GET /api/air-quality/forecast?lat=28.6139&lon=77.2090&hours=24`
+- **Query Parameters:** `lat`, `lon`, `hours` (1 to 96, default: 24).
+- **Cache Policy:** 30-minute server TTL with `Cache-Control: public, s-maxage=1800, stale-while-revalidate=300`.
+- **Response Structure:** `{ success: true, count: 24, isForecast: true, data: HourlyForecastItem[] }`.
 
-This guarantees seamless switching between OpenWeather, IQAir, WAQI, or government sensors without changing a single UI component or confusing scientific metrics.
+### 6.2 Scientific Scale Integrity & Pollutant Units
+- **All Concentrations in µg/m³:** PM2.5, PM10, NO2, SO2, CO, O3, NH3 are normalized in micrograms per cubic meter.
+- **OpenWeather Index (1 to 5):**
+  - 1 = Good, 2 = Fair, 3 = Moderate, 4 = Poor, 5 = Very Poor.
+  - Never conflated with 0-500 numerical AQI.
+- **CPCB NAQI vs Instantaneous Readings:** CPCB official certification requires 24-hour time-weighted integration across multiple pollutants. OpenWeather provides instantaneous observations; therefore, the platform computes indicative sub-indices while explicitly marking `isOfficial24HrCPCBNAQIAvailable: false`.
+
+### 6.3 Environment Setup & OpenWeather API Key
+1. Sign up for a free OpenWeather account at [openweathermap.org](https://openweathermap.org).
+2. Generate an API key under your profile dashboard (Free tier includes 60 calls/minute and full access to Air Pollution API).
+3. Create `.env.local` inside `breathewise-ai/`:
+   ```bash
+   OPENWEATHER_API_KEY=your_actual_api_key_here
+   ```
+4. Note: Newly generated OpenWeather API keys may take 10 to 60 minutes to activate globally.
 
 ---
 
@@ -144,13 +222,10 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest)
+# Unit & Integration Tests (Vitest - 46 tests across 8 suites)
 npm run test
 
-# End-to-End Tests (Playwright)
-npm run test:e2e
-
-# Production Build
+# Production Build (Statically prerendered App Router pages)
 npm run build
 ```
 
@@ -159,5 +234,7 @@ npm run build
 ## 8. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
-- **Next Layer (Level 1):** Real-time AQI Provider Integration & Telemetry Pipeline.
+- **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
+- **Completed:** Level 1 (Live Server-Side Air Quality Data Ingestion with OpenWeather, In-Memory Caching, Location Matching, Dashboard Integration, 46 Tests).
+- **Next Layer (Level 2):** GenAI Assistant & Context-Aware Prompt Pipelines with Google Gemini.
 

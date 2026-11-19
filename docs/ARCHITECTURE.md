@@ -196,9 +196,9 @@ breathewise-ai/
 
 ---
 
-## 6. Future AQI Provider Abstraction & Scientific Scale Integrity
+## 6. Live AQI Ingestion Layer (Level 1 Implementation)
 
-The system adheres strictly to the **Dependency Inversion Principle (DIP)**. The application core depends solely on the `IAirQualityProvider` interface, not on OpenWeather, IQAir, or WAQI directly.
+The system adheres strictly to the **Dependency Inversion Principle (DIP)**. The application core depends solely on the `IAirQualityProvider` interface, instantiated via `OpenWeatherProvider` (`src/lib/aq/providers/openweather-provider.ts`).
 
 ```typescript
 export interface IAirQualityProvider {
@@ -215,18 +215,23 @@ To prevent severe scientific and public health misrepresentation, BreatheWiseAI 
 1. **India's CPCB National Air Quality Index (NAQI):**
    - **Authority:** Central Pollution Control Board (CPCB), Ministry of Environment, Forest & Climate Change, Govt. of India (October 2014).
    - **Range:** 0 to 500+ across 6 categories: *Good (0-50), Satisfactory (51-100), Moderate (101-200), Poor (201-300), Very Poor (301-400), Severe (401-500+)*.
-   - **Methodology:** Maximum sub-index method across at least 3 pollutants (with at least one being PM2.5 or PM10).
+   - **Methodology & Caveat:** Official CPCB NAQI requires a 24-hour time-weighted average across >= 3 pollutants (with at least one being PM2.5 or PM10). Since OpenWeather provides instantaneous readings, official 24-hr CPCB NAQI is marked `isOfficial24HrCPCBNAQIAvailable: false`, and an indicative instantaneous sub-index is provided alongside.
 2. **US EPA Air Quality Index (AQI):**
    - **Authority:** United States Environmental Protection Agency (40 CFR Part 58, Appendix G, EPA-454/B-18-007).
    - **Range:** 0 to 500 across 6 categories: *Good (0-50), Moderate (51-100), Unhealthy for Sensitive Groups (101-150), Unhealthy (151-200), Very Unhealthy (201-300), Hazardous (301-500)*.
 3. **OpenWeather Air Pollution API Index:**
    - **Scale:** Qualitative 5-point integer rating (`1=Good, 2=Fair, 3=Moderate, 4=Poor, 5=Very Poor`).
-   - **Architectural Rule:** An OpenWeather rating of `4` (Poor) or `5` (Very Poor) must **NEVER** be returned directly as an numerical AQI of 4 or 5! In Level 1, raw microgram concentrations (`components.pm2_5`, `components.pm10`, etc.) will be converted via CPCB or US EPA mathematical interpolation formulas, preserving OpenWeather's integer as a secondary qualitative indicator.
+   - **Architectural Rule:** An OpenWeather rating of `4` (Poor) or `5` (Very Poor) is **NEVER** returned directly as a numerical AQI of 4 or 5. Raw microgram concentrations (`pm2_5`, `pm10`, `no2`, `so2`, `co`, `o3`, `nh3`) in µg/m³ are preserved, and OpenWeather's integer is presented as `providerIndex`.
 
-### Benefits:
-- **Pluggable Providers:** Swapping OpenWeather for government telemetry (e.g. CPCB, US EPA AirNow) requires zero UI or business logic modifications.
-- **Failover / Fallback:** If one provider experiences rate limits or outages, a secondary provider can be engaged seamlessly.
-- **Hermetic Testing:** Integration tests verify the system contract using mock providers without network dependencies.
+### 6.2 Caching Strategy (`src/lib/aq/cache.ts`)
+- **Current AQI Cache:** 10 minutes TTL (`CURRENT_AQI_TTL_MS = 600,000 ms`). OpenWeather refreshes sensor estimates hourly; 10 minutes balances high freshness with upstream API rate conservation.
+- **Forecast Cache:** 30 minutes TTL (`FORECAST_AQI_TTL_MS = 1,800,000 ms`).
+- **Normalized Keys:** Deterministic keys formatted as `openweather:{endpoint}:{lat.toFixed(4)}:{lon.toFixed(4)}` (~11m spatial resolution).
+- **Serverless Implications:** In-memory caching runs within the warm Node.js process. On cold serverless instances, cache re-initializes cleanly. For distributed enterprise environments, an external Redis cache adapter can plug in without changing domain consumers.
+
+### 6.3 Server-Side API Boundaries
+- `GET /api/air-quality/current?lat={lat}&lon={lon}`: Validates coordinates via Zod, checks cache, queries OpenWeather, and returns normalized `AirQualityReading`.
+- `GET /api/air-quality/forecast?lat={lat}&lon={lon}&hours={hours}`: Returns normalized `HourlyForecastItem[]` with `isForecast: true`.
 
 ---
 

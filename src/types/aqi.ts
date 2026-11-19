@@ -55,12 +55,30 @@ export interface GeoLocation {
 }
 
 export interface PollutantConcentrations {
-  pm25: number;   // µg/m³
-  pm10: number;   // µg/m³
-  o3: number;     // ppb or µg/m³
-  no2: number;    // ppb or µg/m³
-  so2: number;    // ppb or µg/m³
-  co: number;     // ppm or mg/m³
+  pm25: number;        // µg/m³
+  pm10: number;        // µg/m³
+  o3: number;          // µg/m³
+  no2: number;         // µg/m³
+  so2: number;         // µg/m³
+  co: number;          // µg/m³ (OpenWeather standard) or mg/m³
+  nh3?: number;        // µg/m³ (Ammonia)
+  no?: number;         // µg/m³ (Nitrogen Monoxide)
+}
+
+/**
+ * Scientific provenance and metadata for air quality measurements.
+ */
+export interface AirQualityMetadata {
+  averagingPeriod: "instantaneous" | "1-hour" | "8-hour" | "24-hour";
+  isOfficial24HrCPCBNAQIAvailable: boolean;
+  cpcbUnavailabilityReason?: string;
+  indicativeSubIndices?: {
+    cpcbPM25SubIndex?: number;
+    cpcbPM10SubIndex?: number;
+    usEpaPM25AQI?: number;
+  };
+  rawProviderIndex?: OpenWeatherAQIIndex;
+  pollutantUnits: Record<keyof PollutantConcentrations, string>;
 }
 
 export interface AirQualityReading {
@@ -84,6 +102,7 @@ export interface AirQualityReading {
     airPurifierRecommended: boolean;
   };
   provider: string;
+  metadata?: AirQualityMetadata;
 }
 
 export interface HourlyForecastItem {
@@ -92,5 +111,38 @@ export interface HourlyForecastItem {
   aqi: number;
   category: USEPACategory | CPCBCategory;
   dominantPollutant: string;
+  providerIndex?: OpenWeatherAQIIndex;
+  pollutants?: PollutantConcentrations;
+  isForecast?: boolean;
 }
 
+// ==============================================================================
+// OpenWeather Raw API Schema Types
+// ==============================================================================
+
+export interface OpenWeatherComponents {
+  co: number;
+  no?: number;
+  no2: number;
+  o3: number;
+  so2: number;
+  pm2_5: number;
+  pm10: number;
+  nh3?: number;
+}
+
+export interface OpenWeatherPollutionItem {
+  main: {
+    aqi: OpenWeatherAQIIndex;
+  };
+  components: OpenWeatherComponents;
+  dt: number;
+}
+
+export interface OpenWeatherAirPollutionResponse {
+  coord: {
+    lon: number;
+    lat: number;
+  };
+  list: OpenWeatherPollutionItem[];
+}
