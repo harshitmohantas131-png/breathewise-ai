@@ -167,3 +167,9 @@ export const assistantRateLimiter = new InMemoryRateLimiter({
   maxRequests: 20,
   windowMs: 60_000,
 });
+
+// Dedicated singleton instance for daily routine planner: 15 requests per 60 seconds per IP
+export const routineRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 15,
+  windowMs: 60_000,
+});

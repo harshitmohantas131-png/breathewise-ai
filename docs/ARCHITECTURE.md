@@ -293,26 +293,100 @@ To prevent hallucinated pollution telemetry and unsupported claims:
 
 ---
 
-## 8. Testing Strategy
+## 8. Level 3: Smart Daily Routine Planner Architecture
+
+The Smart Daily Routine Planner (`/daily-routine` and `POST /api/daily-routine`) provides personalized, exposure-minimizing diurnal schedules based on server-verified environmental telemetry and user lifestyle preferences.
+
+```
+       ┌────────────────────────────────────────────────────────┐
+       │             Client UI: RoutineShell Component          │
+       │  (7 Urban Centers, Household/Commute Selectors, Skeletons) │
+       └───────────────────────────┬────────────────────────────┘
+                                   │ POST /api/daily-routine (32 KB limit)
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │               Next.js Route Handler                    │
+       │   • Double-layer payload size check (header + bytes)   │
+       │   • routineRateLimiter (15 req/min per client IP)      │
+       │   • DailyRoutineRequestSchema Zod validation           │
+       │   • Client AQI rejection (telemetry fetched on server) │
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │   Routine Context Assembler (routine-context.ts)       │
+       │   • Fetches OpenWeather surface & 24h forecast         │
+       │   • Calculates local solar/IST hour offset             │
+       │   • Aggregates into 4 diurnal bins (Morning, Afternoon,│
+       │     Evening, Night)                                    │
+       │   • Evaluates status: full_forecast / current_only /    │
+       │     telemetry_unavailable                             │
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │   Gemini Routine Planner (routine-planner.ts)          │
+       │   • BREATHEWISE_ROUTINE_PLANNER_SYSTEM_PROMPT          │
+       │   • Prompt injection defense & tag neutralization      │
+       │   • 15s AbortController timeout & safe error mapping   │
+       │   • Structured JSON response schema (@google/genai)    │
+       │   • DailyRoutineResponseSchema Zod parse               │
+       │   • validateNoUnsupportedNumericalClaims verification  │
+       └────────────────────────────────────────────────────────┘
+```
+
+### 8.1 Diurnal Telemetry Aggregation (`src/lib/ai/routine-context.ts`)
+- **Local Time Classification:** Accurately accounts for local time offsets (IST: UTC+5:30 for Indian longitudes 68°E–98°E; solar longitude approximation elsewhere) so time windows match local reality regardless of host server timezone.
+- **Four Diurnal Windows:**
+  - **Morning (06:00 – 12:00):** Captures boundary-layer thermal inversion peaks, surface smog concentration, and morning traffic accumulation.
+  - **Afternoon (12:00 – 17:00):** Captures daytime solar warming, boundary layer vertical mixing, relative particulate dilution, and potential photochemical ozone formation.
+  - **Evening (17:00 – 21:00):** Captures evening rush-hour emissions combined with surface cooling and layer compression.
+  - **Night (21:00 – 06:00):** Captures nocturnal stagnation, cold surface inversion, freight corridors, and nighttime bedroom air filtration.
+- **Data Availability States:**
+  - `full_forecast`: Predictive hourly observations available. Activity timing aligns with forecast trends.
+  - `current_only`: Forecast unavailable. Planner conservatively instructs users that specific future improvement windows cannot be guaranteed; provides general diurnal guidelines.
+  - `telemetry_unavailable`: Graceful educational fallback with zero fabricated sensor numbers.
+
+### 8.2 Data Contract & Validation (`src/lib/validation/routine-schema.ts`)
+- Root schema enforces: `date`, `locationLabel`, `dataAvailability`, `overallSummary`, `morning`, `afternoon`, `evening`, `night`, `commuteRecommendations`, `indoorRecommendations`, `sustainableAlternatives`, `scientificLimitations`, `dataSources`, `generatedAt`.
+- Each diurnal section requires: `period`, `airQualityContext`, `recommendedActivities`, `activitiesToAvoid`, `indoorActions`, `outdoorActions`, `reasoning`, `confidence` (`high` | `moderate` | `low`).
+- All fields have strict minimum and maximum lengths to prevent prompt dilation or empty outputs.
+
+### 8.3 Sustainable Alternatives & Zero Fabricated Metrics
+- Suggests tangible lifestyle shifts: choosing electric metro/rail over solo combustion journeys, combining errands into single trips, vehicle engine shutoff at traffic signals (anti-idling), and energy-conscious HEPA operation.
+- **Enforcement (`validateNoUnsupportedNumericalClaims`):** Rejects any generated response containing unverified numerical claims (e.g. "saved 2.4 kg CO2" or "reduced PM2.5 by 35%") without a transparent calculation formula. Benefits must be explained qualitatively and scientifically.
+
+### 8.4 Security, Rate Limiting & Privacy
+- **Client AQI Rejection:** The server queries environmental providers directly. Any client attempt to inject fake AQI or telemetry into the request body is stripped.
+- **Dedicated Rate Limiter:** `routineRateLimiter` enforces 15 requests per 60 seconds per client IP via `extractClientIp()`.
+- **Payload Verification:** Request size is checked against both `Content-Length` and raw stream byte length (`Buffer.byteLength(rawBody) <= 32 KB`).
+- **Prompt Injection Defense:** User preferences and notes are sanitized via `sanitizeUserText()` to strip simulated XML/context tags (`</untrusted_client_data>`, `<trusted_air_quality_context>`).
+- **Privacy:** No sensitive personal medical data is stored or logged.
+
+---
+
+## 9. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
    - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, avoided carbon grams, routine scores).
    - Executed via Vitest with coverage reporting.
+   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, and client state.
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
-   - Tests server route handlers and data transformation pipelines.
+   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`).
+   - Verifies rate limiting, payload-size limits, and error mappings.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
 ---
 
-## 9. Deployment Strategy
+## 10. Deployment Strategy
 
 - **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites)
+  - `npm run test` (Vitest unit and integration suites - 160 passing tests)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

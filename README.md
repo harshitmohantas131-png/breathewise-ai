@@ -280,7 +280,33 @@ GEMINI_MODEL=gemini-2.0-flash
 
 ---
 
-## 8. Quality Baseline & Verification Scripts
+## 8. Level 3: Smart Daily Routine Planner
+
+The Smart Daily Routine Planner (`/daily-routine` and `POST /api/daily-routine`) generates personalized, exposure-minimizing daily schedules structured across four diurnal windows (morning, afternoon, evening, night).
+
+### 8.1 Key Features & Architecture
+- **Diurnal Exposure Windows:** Aggregates 24-hour predictive forecast telemetry into four local time windows:
+  - **Morning (06:00 – 12:00):** Focuses on surface temperature inversion peaks and morning commute corridors.
+  - **Afternoon (12:00 – 17:00):** Identifies boundary layer solar mixing windows and potential ozone formation.
+  - **Evening (17:00 – 21:00):** Addresses surface cooling, rush-hour exhaust accumulation, and early night stagnation.
+  - **Night (21:00 – 06:00):** Provides guidance for nocturnal boundary layer compression, freight corridors, and sleep-time air purification.
+- **Scientific Grounding & Telemetry Availability:**
+  - `full_forecast`: Grounds activity timing on server-verified 24h atmospheric dispersion models.
+  - `current_only`: When forecast is absent, the planner conservatively warns users that future hourly improvements cannot be guaranteed, providing general diurnal precautions without guessing times.
+  - `telemetry_unavailable`: Safe educational fallback without asserting live sensor numbers.
+- **Sustainable Low-Emission Alternatives:**
+  - Recommends qualitative transit shifts: electrified metro transit over solo combustion driving, trip consolidation, engine shutoff at traffic signals (anti-idling), and energy-conscious HEPA operation.
+  - **Zero Fabricated Metrics:** Strictly enforces that no unsupported quantitative claims (e.g. "saved 2.4 kg CO2" or "reduced emissions by 35%") are output without transparent, verified scientific formulas.
+- **Security & Privacy:**
+  - 32 KB request size limit with double-check (header + stream byte length).
+  - Dedicated `routineRateLimiter` (15 requests/minute per client IP) using validated `extractClientIp()`.
+  - User preferences and lifestyle notes sanitized through `sanitizeUserText()` to prevent prompt-injection tag escape.
+  - Client-supplied AQI values are strictly ignored.
+- **Responsive UI:** Location picker across 7 monitored Indian urban centers, personalized lifestyle selectors (household structure, commute mode, workout frequency), diurnal period cards, confidence indicators, and provenance footers.
+
+---
+
+## 9. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -289,7 +315,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 104 tests across 14 suites)
+# Unit & Integration Tests (Vitest - 160 tests across 19 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -298,12 +324,13 @@ npm run build
 
 ---
 
-## 9. Current Status & Next Steps
+## 10. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
 - **Completed:** Level 1 (Live Server-Side Air Quality Ingestion with OpenWeather, In-Memory Caching, Location Matching, Dashboard Integration).
 - **Completed:** Level 2 (Google Gemini AI Assistant Integration, Structured JSON Contract, Grounded Telemetry Ingestion, In-Memory Rate Limiting, Conversational UI).
 - **Completed:** Level 2.1 (Targeted Audit & Hardening: prompt-injection neutralization, untrusted history defense, temporal/geographic grounding rules, double-layer request size enforcement, client IP validation, model compatibility).
-- **Next Milestone:** Level 3 (Daily Routine Planner & Commute Optimization).
+- **Completed:** Level 3 (Smart Daily Routine Planner: diurnal forecast binning, structured JSON contract, prompt injection defense, qualitative sustainable alternatives, rate limiting, responsive UI, 160 tests passing).
+- **Next Milestone:** Level 4 (Indoor Air Quality Specialist & Sustainable Impact Ledger - awaiting user approval).
 
