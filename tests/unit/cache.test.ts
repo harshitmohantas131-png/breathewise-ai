@@ -53,3 +53,4 @@ describe("AirQualityCache", () => {
     expect(cache.get("key1")).toBeNull();
   });
 });
+

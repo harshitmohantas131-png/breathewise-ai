@@ -35,3 +35,4 @@ describe("Location Resolver", () => {
     expect(MONITORED_URBAN_CENTERS.length).toBe(7);
   });
 });
+

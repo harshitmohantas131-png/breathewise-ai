@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./assistant-schema";
+
 export const AssistantMessageSchema = z.object({
   message: z.string().min(1, "Message cannot be empty").max(2000, "Message exceeds 2000 characters"),
   context: z

@@ -138,3 +138,4 @@ describe("OpenWeather Response Normalization", () => {
     expect(forecast[1].timestamp).toBe(new Date(1605186000 * 1000).toISOString());
   });
 });
+

@@ -133,3 +133,4 @@ export const airQualityCache = new AirQualityCache();
 // Standard TTL durations
 export const CURRENT_AQI_TTL_MS = 10 * 60 * 1000;  // 10 minutes
 export const FORECAST_AQI_TTL_MS = 30 * 60 * 1000; // 30 minutes
+

@@ -141,3 +141,4 @@ describe("OpenWeatherProvider Integration (Mocked Fetch)", () => {
     ).rejects.toThrow("OPENWEATHER_API_KEY is not configured on the server");
   });
 });
+

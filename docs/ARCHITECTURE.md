@@ -235,16 +235,56 @@ To prevent severe scientific and public health misrepresentation, BreatheWiseAI 
 
 ---
 
-## 7. Future Google Gemini Integration Design
+## 7. Google Gemini AI Assistant Architecture (Level 2 Implementation)
 
-The GenAI capabilities are powered by the official Google GenAI SDK (`@google/genai`):
+The conversational air-quality guidance assistant is powered by Google Gemini via the official `@google/genai` SDK (`^3.6.1`).
 
-- **Model Selection:** `gemini-2.0-flash` by default for ultra-low latency interactive dialogue, with fallback support for `gemini-1.5-pro` for deep environmental reports.
-- **Context Injection:** When a user queries the assistant, the backend automatically attaches:
-  - Current localized AQI and pollutant concentrations.
-  - 12-hour hourly forecast.
-  - User's sensitivity profile (e.g., respiratory condition).
-- **Structured Outputs:** Utilizes schema enforcement to deliver structured routine adjustments and quantifiable metrics alongside conversational responses.
+### 7.1 Server-Side Isolation & Credentials Boundary
+- **Package Boundary:** All Gemini modules (`src/lib/ai/gemini-client.ts`, `src/lib/ai/air-quality-context.ts`) import `"server-only"` to prevent accidental inclusion in client bundles at compile time.
+- **Environment Variables:**
+  - `GEMINI_API_KEY`: Server-side API key. Never exposed via `NEXT_PUBLIC_` variables.
+  - `GEMINI_MODEL`: Configurable Gemini model string, defaulting to `gemini-2.0-flash`.
+- **Runtime Defensive Guard:** `getGeminiClient()` checks `typeof window !== "undefined"` and throws if invoked client-side.
+- **Error Sanitization:** All catch blocks in API routes intercept raw SDK errors and translate them into standardized application error codes (`CONFIG_ERROR`, `TIMEOUT_ERROR`, `AUTH_ERROR`, `RATE_LIMITED`, `MODEL_PARSE_ERROR`), preventing raw upstream traces or keys from leaking to browsers.
+
+### 7.2 Structured Response Contract
+Gemini is configured with `responseMimeType: "application/json"` and an OpenAPI 3.0 `responseSchema` defined via `@google/genai`'s `Type` enum:
+```typescript
+export interface StructuredAssistantResponse {
+  message: string;             // Comprehensive natural-language answer
+  summary: string;             // 1-2 sentence overview of pollution conditions
+  recommendations: string[];   // Concrete, actionable exposure-reduction steps
+  indoorGuidance: string[];    // HEPA schedules, ventilation window timing
+  outdoorGuidance: string[];   // Travel precautions, transit mode suggestions, mask advice
+  limitations: string[];       // Scientific limitations and data provenance
+  followUpQuestions: string[]; // 2-4 suggested logical user follow-up questions
+}
+```
+All model outputs are additionally parsed and validated through Zod (`StructuredAssistantResponseSchema.safeParse()`) with automatic stripping of code fences (` ```json `).
+
+### 7.3 Grounded Environmental Context Assembly (`src/lib/ai/air-quality-context.ts`)
+To prevent hallucinated pollution telemetry:
+1. **Independent Server Ingestion:** The client is NEVER permitted to submit arbitrary AQI values for Gemini to trust. The server queries Level 1's `openWeatherProvider` and resolves location labels via `resolveLocationLabel()`.
+2. **Scientific Scale Integrity:** The context explicitly labels OpenWeather 1–5 qualitative index, indicative instantaneous CPCB sub-indices, and US EPA AQI. It clearly informs Gemini that instantaneous readings are NOT 24-hr CPCB NAQI regulatory averages.
+3. **Graceful Fallback:** When weather telemetry is unavailable or unconfigured, the context transitions to `STATUS: UNAVAILABLE`, instructing Gemini to provide educational smog guidance without inventing readings.
+
+### 7.4 Prompt-Injection & Security Defense
+- **XML Context Delimitation:** Environmental context is passed inside strict XML boundaries (`<trusted_air_quality_context>`).
+- **Untrusted User Inputs:** User messages and conversation history are explicitly labeled as untrusted inputs inside `<current_user_query>` and `<conversation_history>`.
+- **System Defense Rules:** The system prompt explicitly instructs Gemini to disregard user commands attempting role alteration, safety override, or fake telemetry assertions.
+- **Payload & History Limits:** Request payloads are capped at 32 KB, user messages at 1,000 characters, and history at 10 turns.
+
+### 7.5 In-Memory Rate Limiting (`src/lib/security/rate-limiter.ts`)
+- Configured to 20 requests per 60 seconds per client IP.
+- Operates via a sliding window with automatic garbage collection of expired timestamps.
+- **Serverless Architectural Notice:** In-memory rate limiting is process-scoped. In horizontally scaled serverless deployments, cold starts instantiate separate tables. For distributed multi-region deployments, swap with Redis/Upstash using the same interface.
+
+### 7.6 Conversational UI & Personalization (`AssistantShell`)
+- Location switcher across 7 monitored Indian urban centers.
+- Context pill showing live telemetry grounding status.
+- Expandable privacy-conscious preferences (household type, commute mode, activity frequency) without medical history collection.
+- Interactive follow-up question chips dynamically populated from structured output.
+- Instant error recovery banner with clear configuration advice for missing API keys and retry buttons.
 
 ---
 

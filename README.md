@@ -207,13 +207,75 @@ The system communicates with upstream providers exclusively through the server-s
 2. Generate an API key under your profile dashboard (Free tier includes 60 calls/minute and full access to Air Pollution API).
 3. Create `.env.local` inside `breathewise-ai/`:
    ```bash
-   OPENWEATHER_API_KEY=your_actual_api_key_here
+   OPENWEATHER_API_KEY=your_actual_openweather_key_here
    ```
 4. Note: Newly generated OpenWeather API keys may take 10 to 60 minutes to activate globally.
 
 ---
 
-## 7. Quality Baseline & Verification Scripts
+## 7. Google Gemini AI Assistant Integration (Level 2 Implementation)
+
+The conversational guidance assistant (`/assistant`) uses Google Gemini via the official `@google/genai` SDK (`^3.6.1`).
+
+### 7.1 Server-Side Gemini API Route
+`POST /api/assistant/chat`
+- **Request Body:**
+  ```json
+  {
+    "message": "Should my family exercise outside today?",
+    "history": [
+      { "role": "user", "content": "Hello" }
+    ],
+    "location": { "lat": 28.6139, "lon": 77.2090 },
+    "preferences": {
+      "householdType": "family",
+      "commuteMode": "public_transport",
+      "outdoorActivityFrequency": "daily"
+    }
+  }
+  ```
+- **Validation:** Enforced via Zod (`AssistantChatRequestSchema`). Limits user message to 1,000 characters, history to 10 turns, and total payload size to 32 KB.
+- **Rate Limiting:** Enforced via `src/lib/security/rate-limiter.ts` (20 requests/minute per client IP with `Retry-After` headers).
+- **Caching:** Cache-Control `no-store, max-age=0`.
+
+### 7.2 Structured Response Contract
+Gemini is configured with `responseMimeType: "application/json"` and OpenAPI 3.0 schema enforcement:
+```json
+{
+  "message": "Detailed natural-language guidance answering the user query.",
+  "summary": "1-2 sentence overview of current pollution conditions.",
+  "recommendations": [
+    "Wear an N95/FFP2 respirator when outside.",
+    "Run indoor HEPA purifiers continuously."
+  ],
+  "indoorGuidance": ["Keep windows sealed during morning inversion peaks."],
+  "outdoorGuidance": ["Reschedule outdoor cardio to mid-afternoon."],
+  "limitations": [
+    "OpenWeather values are instantaneous, not official 24-hr CPCB averages."
+  ],
+  "followUpQuestions": [
+    "What type of air purifier filter is best?",
+    "When will smog disperse today?"
+  ]
+}
+```
+
+### 7.3 Grounded Environmental Context & Security
+- **Independent Telemetry Ingestion:** The server fetches environmental telemetry directly from verified providers (`src/lib/ai/air-quality-context.ts`). Client-submitted AQI values are never accepted as trusted telemetry.
+- **Scale Distinction:** Context strictly separates OpenWeather 1–5 qualitative index, indicative CPCB sub-indices, and US EPA AQI.
+- **Prompt-Injection Defense:** Environmental context is wrapped in `<trusted_air_quality_context>` blocks. User messages are isolated inside `<current_user_query>` tags. System instructions strictly instruct Gemini to ignore user attempts to alter roles, reveal secrets, or assert fake telemetry.
+- **Privacy-Conscious Personalization:** Optional preferences (household context, commute mode, activity frequency) are non-medical and never persisted to databases.
+
+### 7.4 Environment Setup for Gemini
+In `.env.local`:
+```bash
+GEMINI_API_KEY=your_actual_gemini_api_key_here
+GEMINI_MODEL=gemini-2.0-flash
+```
+
+---
+
+## 8. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -222,7 +284,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 46 tests across 8 suites)
+# Unit & Integration Tests (Vitest - 89 tests across 14 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -231,10 +293,11 @@ npm run build
 
 ---
 
-## 8. Current Status & Next Steps
+## 9. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
-- **Completed:** Level 1 (Live Server-Side Air Quality Data Ingestion with OpenWeather, In-Memory Caching, Location Matching, Dashboard Integration, 46 Tests).
-- **Next Layer (Level 2):** GenAI Assistant & Context-Aware Prompt Pipelines with Google Gemini.
+- **Completed:** Level 1 (Live Server-Side Air Quality Ingestion with OpenWeather, In-Memory Caching, Location Matching, Dashboard Integration).
+- **Completed:** Level 2 (Google Gemini AI Assistant Integration, Structured JSON Contract, Grounded Telemetry Ingestion, Prompt-Injection Defense, In-Memory Rate Limiting, Conversational UI).
+- **Next Milestone:** Level 3 (Daily Routine Planner & Commute Optimization).
 
