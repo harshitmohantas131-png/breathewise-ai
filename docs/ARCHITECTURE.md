@@ -1,0 +1,254 @@
+# BreatheWiseAI — Technical Architecture & System Design
+
+**Project Tagline:** Breathe smarter. Live cleaner.  
+**Hackathon:** Google Prompt Wars Virtual Hackathon 2026 — Challenge 6  
+**Document Version:** 1.0.0 (Level 0 Baseline)  
+**Author:** Senior Software Architect & Full-Stack Engineering Lead  
+
+---
+
+## 1. Project Overview & Problem Statement
+
+### 1.1 The Challenge
+Urban air pollution—exacerbated by severe winter smog, thermal temperature inversions, vehicle exhaust, biomass burning, and stagnant meteorological conditions—presents severe public health crises for millions of families globally. During winter months, PM2.5 and PM10 concentrations routinely exceed World Health Organization (WHO) safety thresholds by factors of 10x to 30x.
+
+Traditional weather and AQI applications merely report raw numbers without providing contextualized, actionable lifestyle mitigation. Communities are left asking:
+- *When is it actually safe to commute or exercise outdoors?*
+- *How should indoor HEPA air filtration be scheduled to balance energy and clean air?*
+- *What low-emission transit decisions can my family make today to actively lower community emissions?*
+- *What is the direct, quantifiable impact of our choices?*
+
+### 1.2 The Solution: BreatheWiseAI
+**BreatheWiseAI** is a GenAI-powered platform built on Google Gemini and Next.js App Router that bridges raw environmental telemetry with personalized, low-emission daily routines, indoor air protection protocols, and empirical carbon/particulate impact tracking.
+
+```
+       ┌────────────────────────────────────────────────────────┐
+       │                   BreatheWiseAI Client                 │
+       │    (Next.js App Router, Tailwind CSS, shadcn/ui)       │
+       └───────────────────────────┬────────────────────────────┘
+                                   │ (Internal Safe API Boundaries)
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │                Next.js Server API Layer                │
+       │        (Server-side secret storage, Zod schemas)       │
+       └───┬────────────────────────┬───────────────────────┬───┘
+           │                        │                       │
+           ▼                        ▼                       ▼
+┌──────────────────────┐ ┌──────────────────────┐ ┌─────────────────────┐
+│  Google Gemini SDK   │ │ Provider-Independent │ │ Impact Calculation  │
+│    (@google/genai)   │ │  IAirQualityProvider │ │       Engine        │
+│ • Routine Optimizer  │ │ • OpenWeather AQI    │ │ • Avoided CO2       │
+│ • Smog Chat Advisor  │ │ • WAQI / IQAir       │ │ • Inhalation Avoided│
+│ • Health Guardrails  │ │ • Govt CPCB / EPA    │ │ • Community Scores  │
+└──────────────────────┘ └──────────────────────┘ └─────────────────────┘
+```
+
+---
+
+## 2. Technology Stack & Component Rationale
+
+| Category | Technology | Version | Rationale |
+| :--- | :--- | :--- | :--- |
+| **Framework** | Next.js (App Router) | `14.2.24` | Production stability, server components, streaming SSR, built-in API routes |
+| **Language** | TypeScript | `^5.6.3` | Strict mode enabled (`strict: true`), bulletproof compile-time contracts |
+| **Styling** | Tailwind CSS | `^3.4.14` | High-performance CSS utility system with bespoke environmental tokens |
+| **UI Components** | shadcn/ui + Radix Slot | Latest | Accessible, headless, customizable component architecture |
+| **Icons** | Lucide React | `^0.460.0` | Crisp SVG icon set for environmental and dashboard telemetry |
+| **GenAI Engine** | Google Gemini SDK | `@google/genai ^0.1.2` | Official Google GenAI SDK for Gemini 2.0 Flash / Pro models |
+| **Validation** | Zod | `^3.23.8` | Runtime schema validation at all API boundaries and user inputs |
+| **Charts** | Recharts | `^2.13.3` | Responsive AQI trends, diurnal exposure patterns, and emission analytics |
+| **Maps** | Leaflet / OpenStreetMap | `^1.9.4` | Open-source, provider-independent geospatial pollution heatmap rendering |
+| **Unit Testing** | Vitest + JSDOM | `^2.1.4` | Ultra-fast ESM test runner with in-memory DOM simulation |
+| **E2E Testing** | Playwright | `^1.48.2` | Cross-browser automated regression, smoke, and journey testing |
+
+---
+
+## 3. Directory Architecture
+
+```
+breathewise-ai/
+├── docs/
+│   ├── ARCHITECTURE.md          # Complete system architecture and principles
+│   └── DESIGN_SYSTEM.md         # Visual tokens, palette, and typography
+├── public/                      # Static brand assets and icons
+├── src/
+│   ├── app/                     # Next.js App Router structure
+│   │   ├── api/
+│   │   │   └── health/route.ts  # Health check & secret isolation diagnostic
+│   │   ├── assistant/page.tsx   # GenAI smog advisor interface
+│   │   ├── daily-routine/page.tsx # Low-emission routine optimization
+│   │   ├── dashboard/page.tsx   # Real-time multi-pollutant telemetry
+│   │   ├── indoor-air/page.tsx  # Indoor AQI and HEPA ventilation scheduler
+│   │   ├── settings/page.tsx    # Sensitive health profiles and preferences
+│   │   ├── sustainable-impact/page.tsx # Quantified avoided emissions ledger
+│   │   ├── globals.css          # Tailwind CSS tokens & color variables
+│   │   ├── layout.tsx           # Global root layout with Inter font
+│   │   └── page.tsx             # BreatheWiseAI platform portal
+│   ├── components/
+│   │   ├── air-quality/         # AQI badges, gauges, and pollutant breakdowns
+│   │   ├── assistant/           # GenAI conversation thread and suggested prompts
+│   │   ├── dashboard/           # Top summary cards, diurnal graphs, alerts
+│   │   ├── indoor-air/          # Ventilation time indicators and room cards
+│   │   ├── layout/              # Header, Navbar, Sidebar
+│   │   ├── routine/             # Timetable cards and low-emission badges
+│   │   ├── sustainable-impact/  # Carbon savings meters and community counters
+│   │   └── ui/                  # Accessible primitives (Button, Card, Badge)
+│   ├── config/
+│   │   ├── design-tokens.ts     # Forest green, mint, charcoal, and AQI palette
+│   │   └── site.ts              # Brand metadata, navigation, defaults
+│   ├── hooks/
+│   │   ├── use-air-quality.ts   # Client-side AQI state management hook
+│   │   └── use-mobile.ts        # Viewport breakpoint detector
+│   ├── lib/
+│   │   ├── ai/
+│   │   │   ├── gemini-client.ts # Server-side official @google/genai initialization
+│   │   │   └── system-prompts.ts# Core persona, smog guidance, routine prompts
+│   │   ├── aq/
+│   │   │   ├── aqi-calculator.ts# EPA breakpoint math and health advice mapping
+│   │   │   └── provider-interface.ts # Provider-agnostic AQI contract
+│   │   ├── calculations/
+│   │   │   └── impact-calculator.ts # Avoided CO2 emissions & routine scores
+│   │   ├── utils.ts             # Tailwind class merger (cn helper)
+│   │   ├── utils/index.ts       # Re-export barrel
+│   │   └── validation/
+│   │       ├── aqi-schema.ts    # Zod schemas for coordinates and raw AQI data
+│   │       └── user-input-schema.ts # Zod schemas for user routine & chat inputs
+│   └── types/
+│       ├── aqi.ts               # Data contracts for air quality readings
+│       ├── assistant.ts         # GenAI chat message and session interfaces
+│       ├── index.ts             # Unified barrel export
+│       ├── indoor-air.ts        # Indoor metrics and purifier schedule types
+│       ├── routine.ts           # Daily schedule and activity models
+│       └── sustainable-impact.ts# Avoided CO2 and community metrics
+├── tests/
+│   ├── unit/                    # Vitest math, conversion, and helper tests
+│   ├── integration/             # Provider abstraction contract tests
+│   └── e2e/                     # Playwright browser smoke tests
+├── .env.example                 # Sanitized environment variable template
+├── .eslintrc.json               # Next.js strict ESLint rules
+├── .gitignore                   # Comprehensive secrets & build artifact exclusions
+├── components.json              # shadcn/ui configuration
+├── next.config.mjs              # Next.js runtime configuration
+├── package.json                 # Project dependencies and script runner
+├── playwright.config.ts         # Playwright multi-browser test harness
+├── postcss.config.mjs           # PostCSS Tailwind processing
+├── tailwind.config.ts           # Brand palette and custom utilities
+├── tsconfig.json                # TypeScript strict configuration
+└── vitest.config.ts             # Vitest test configuration
+```
+
+---
+
+## 4. Planned Application Modules
+
+1. **Air Quality & Smog Intelligence Dashboard (`/dashboard`)**
+   - Live localized AQI with dominant pollutant indicator (PM2.5, PM10, NO2, O3).
+   - 24-hour diurnal curve predicting winter temperature inversion peaks (morning and evening smog buildup).
+   - Real-time geospatial pollution map powered by Leaflet and OpenStreetMap.
+
+2. **BreatheWise GenAI Assistant (`/assistant`)**
+   - Natural language dialogue answering: *"Is it safe for my asthmatic child to play outdoors this afternoon?"* or *"How can I commute to work with the lowest personal smog exposure?"*
+   - Grounded in live environmental readings passed into system context.
+
+3. **Low-Emission Daily Routine Optimizer (`/daily-routine`)**
+   - Smart timeline generator suggesting activity rescheduling (e.g. shift morning jog from 6:30 AM inversion peak to 1:30 PM post-inversion dispersal).
+   - Mode shift incentives: calculates how switching to electric transit or cycling lowers local tailpipe smog.
+
+4. **Indoor Air & Purifier Scheduling (`/indoor-air`)**
+   - HEPA purifier runtime scheduler based on room size, occupants, and outdoor penetration rate.
+   - Clean air ventilation windows: identifies precise moments when outdoor air is cleaner than indoor stale air.
+
+5. **Sustainable Impact & Emissions Ledger (`/sustainable-impact`)**
+   - Quantified impact metrics: Kilograms of CO2 avoided and estimated micrograms of PM2.5 inhalation prevented.
+   - Community aggregation showing collective clean air impact across neighborhoods.
+
+6. **Personalized Settings & Vulnerability Profile (`/settings`)**
+   - Health risk categorization (general, elderly, pediatric, asthma/COPD).
+   - Default geographic coordinates and alert push parameters.
+
+---
+
+## 5. Security Architecture & Secret Isolation
+
+```
+[ BROWSER CLIENT ]
+       │
+       │  ❌ NO DIRECT ACCESS TO GEMINI OR OPENWEATHER API KEYS
+       │  ✅ ONLY SENDS VALIDATED PAYLOADS TO INTERNAL NEXT.JS ROUTES
+       ▼
+[ NEXT.JS SERVER RUNTIME ] (Node.js Environment)
+       │
+       ├── Reads process.env.GEMINI_API_KEY
+       ├── Reads process.env.OPENWEATHER_API_KEY
+       ├── Validates incoming payloads via Zod
+       └── Calls external upstream providers
+```
+
+### Security Principles:
+1. **Zero Secret Leakage to Client:**  
+   Neither `GEMINI_API_KEY` nor `OPENWEATHER_API_KEY` are ever prefixed with `NEXT_PUBLIC_`.
+2. **Defensive Runtime Check:**  
+   The `getGeminiClient()` function explicitly throws an error if called inside a browser environment (`typeof window !== "undefined"`).
+3. **Strict Git Ignores:**  
+   All `.env`, `.env.local`, `.env.*.local`, and private key files are strictly excluded via `.gitignore`.
+4. **Zod Validation at Every Layer:**  
+   All incoming requests undergo schema parsing before hitting any business logic or upstream SDKs.
+
+---
+
+## 6. Future AQI Provider Abstraction Design
+
+The system adheres strictly to the **Dependency Inversion Principle (DIP)**. The application core depends solely on the `IAirQualityProvider` interface, not on OpenWeather, IQAir, or WAQI directly.
+
+```typescript
+export interface IAirQualityProvider {
+  readonly providerName: string;
+  getCurrentAirQuality(coords: { latitude: number; longitude: number }): Promise<AirQualityReading>;
+  getHourlyForecast(coords: { latitude: number; longitude: number }, hours?: number): Promise<HourlyForecastItem[]>;
+  resolveLocation(coords: { latitude: number; longitude: number }): Promise<GeoLocation>;
+}
+```
+
+### Benefits:
+- **Pluggable Providers:** Swapping OpenWeather for government telemetry (e.g. CPCB, US EPA AirNow) requires zero UI or business logic modifications.
+- **Failover / Fallback:** If one provider experiences rate limits or outages, a secondary provider can be engaged seamlessly.
+- **Hermetic Testing:** Integration tests verify the system contract using mock providers without network dependencies.
+
+---
+
+## 7. Future Google Gemini Integration Design
+
+The GenAI capabilities are powered by the official Google GenAI SDK (`@google/genai`):
+
+- **Model Selection:** `gemini-2.0-flash` by default for ultra-low latency interactive dialogue, with fallback support for `gemini-1.5-pro` for deep environmental reports.
+- **Context Injection:** When a user queries the assistant, the backend automatically attaches:
+  - Current localized AQI and pollutant concentrations.
+  - 12-hour hourly forecast.
+  - User's sensitivity profile (e.g., respiratory condition).
+- **Structured Outputs:** Utilizes schema enforcement to deliver structured routine adjustments and quantifiable metrics alongside conversational responses.
+
+---
+
+## 8. Testing Strategy
+
+1. **Unit Testing (`tests/unit/`):**
+   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, avoided carbon grams, routine scores).
+   - Executed via Vitest with coverage reporting.
+2. **Integration Testing (`tests/integration/`):**
+   - Validates that provider contracts adhere to Zod validation schemas.
+   - Tests server route handlers and data transformation pipelines.
+3. **End-to-End Testing (`tests/e2e/`):**
+   - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
+
+---
+
+## 9. Deployment Strategy
+
+- **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
+- **Build Pipeline:**
+  - `npm run typecheck` (zero TypeScript errors)
+  - `npm run lint` (ESLint Next.js core web vitals check)
+  - `npm run test` (Vitest unit and integration suites)
+  - `npm run build` (Next.js optimized standalone production bundle)
+- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
+

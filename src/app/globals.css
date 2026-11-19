@@ -1,0 +1,85 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Off-white canvas and deep charcoal typography */
+    --background: 120 14% 98%; /* #f9faf8 */
+    --foreground: 220 25% 12%; /* #171d26 */
+
+    /* Card & Popover surfaces */
+    --card: 0 0% 100%;
+    --card-foreground: 220 25% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 25% 12%;
+
+    /* Primary: Deep Forest Green (#1b3a2f) */
+    --primary: 158 36% 17%;
+    --primary-foreground: 120 20% 98%;
+
+    /* Secondary: Fresh Mint tint (#d1fae5 / #34d399) */
+    --secondary: 152 76% 90%;
+    --secondary-foreground: 160 84% 15%;
+
+    /* Muted: Soft sage slate */
+    --muted: 150 12% 94%;
+    --muted-foreground: 215 16% 47%;
+
+    /* Accent: Mint accent */
+    --accent: 158 64% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    /* Destructive: Warning/Danger crimson */
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    /* Borders & Rings */
+    --border: 150 15% 90%;
+    --input: 150 15% 90%;
+    --ring: 158 64% 35%;
+
+    --radius: 0.625rem;
+  }
+
+  .dark {
+    /* Deep charcoal dark mode with emerald accents */
+    --background: 220 26% 9%; /* #11161f */
+    --foreground: 120 14% 96%;
+
+    --card: 220 24% 12%;
+    --card-foreground: 120 14% 96%;
+    --popover: 220 24% 12%;
+    --popover-foreground: 120 14% 96%;
+
+    --primary: 158 64% 45%;
+    --primary-foreground: 160 84% 10%;
+
+    --secondary: 220 20% 18%;
+    --secondary-foreground: 120 14% 90%;
+
+    --muted: 220 20% 16%;
+    --muted-foreground: 215 16% 65%;
+
+    --accent: 158 64% 35%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 62% 30%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 220 20% 20%;
+    --input: 220 20% 20%;
+    --ring: 158 64% 45%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
