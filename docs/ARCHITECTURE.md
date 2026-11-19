@@ -196,7 +196,7 @@ breathewise-ai/
 
 ---
 
-## 6. Future AQI Provider Abstraction Design
+## 6. Future AQI Provider Abstraction & Scientific Scale Integrity
 
 The system adheres strictly to the **Dependency Inversion Principle (DIP)**. The application core depends solely on the `IAirQualityProvider` interface, not on OpenWeather, IQAir, or WAQI directly.
 
@@ -208,6 +208,20 @@ export interface IAirQualityProvider {
   resolveLocation(coords: { latitude: number; longitude: number }): Promise<GeoLocation>;
 }
 ```
+
+### 6.1 Scientific Scale Separation (India CPCB vs US EPA vs OpenWeather)
+To prevent severe scientific and public health misrepresentation, BreatheWiseAI explicitly isolates three distinct air quality scales:
+
+1. **India's CPCB National Air Quality Index (NAQI):**
+   - **Authority:** Central Pollution Control Board (CPCB), Ministry of Environment, Forest & Climate Change, Govt. of India (October 2014).
+   - **Range:** 0 to 500+ across 6 categories: *Good (0-50), Satisfactory (51-100), Moderate (101-200), Poor (201-300), Very Poor (301-400), Severe (401-500+)*.
+   - **Methodology:** Maximum sub-index method across at least 3 pollutants (with at least one being PM2.5 or PM10).
+2. **US EPA Air Quality Index (AQI):**
+   - **Authority:** United States Environmental Protection Agency (40 CFR Part 58, Appendix G, EPA-454/B-18-007).
+   - **Range:** 0 to 500 across 6 categories: *Good (0-50), Moderate (51-100), Unhealthy for Sensitive Groups (101-150), Unhealthy (151-200), Very Unhealthy (201-300), Hazardous (301-500)*.
+3. **OpenWeather Air Pollution API Index:**
+   - **Scale:** Qualitative 5-point integer rating (`1=Good, 2=Fair, 3=Moderate, 4=Poor, 5=Very Poor`).
+   - **Architectural Rule:** An OpenWeather rating of `4` (Poor) or `5` (Very Poor) must **NEVER** be returned directly as an numerical AQI of 4 or 5! In Level 1, raw microgram concentrations (`components.pm2_5`, `components.pm10`, etc.) will be converted via CPCB or US EPA mathematical interpolation formulas, preserving OpenWeather's integer as a secondary qualitative indicator.
 
 ### Benefits:
 - **Pluggable Providers:** Swapping OpenWeather for government telemetry (e.g. CPCB, US EPA AirNow) requires zero UI or business logic modifications.

@@ -19,6 +19,7 @@ class MockAirQualityProvider implements IAirQualityProvider {
     longitude: number;
   }): Promise<AirQualityReading> {
     return {
+      scale: "us-epa",
       aqi: 165,
       category: "unhealthy",
       dominantPollutant: "pm25",

@@ -113,7 +113,7 @@ breathewise-ai/
 
 ---
 
-## 6. Provider-Independent AQI Architecture
+## 6. Provider-Independent AQI Architecture & Scientific Scale Integrity
 
 The frontend and business core never couple to specific 3rd-party APIs. All telemetry flows through the `IAirQualityProvider` contract:
 
@@ -126,7 +126,12 @@ export interface IAirQualityProvider {
 }
 ```
 
-This guarantees seamless switching between OpenWeather, IQAir, WAQI, or government sensors without changing a single UI component.
+### Scientific Scales Distinctly Managed:
+1. **India CPCB NAQI (0-500+):** 6 official tiers (*Good, Satisfactory, Moderate, Poor, Very Poor, Severe*) calibrated to Indian meteorological and urban smog standards.
+2. **US EPA AQI (0-500):** 6 tiers (*Good, Moderate, Unhealthy for Sensitive, Unhealthy, Very Unhealthy, Hazardous*).
+3. **OpenWeather API Qualitative Rating (1-5):** Evaluated strictly as a secondary qualitative indicator; raw concentrations are converted through the CPCB or US EPA interpolation formulas rather than conflating 1-5 with 0-500 AQI.
+
+This guarantees seamless switching between OpenWeather, IQAir, WAQI, or government sensors without changing a single UI component or confusing scientific metrics.
 
 ---
 
