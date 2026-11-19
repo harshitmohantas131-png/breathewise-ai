@@ -135,7 +135,7 @@ export function AssistantShell() {
               <Radio className="h-3 w-3 animate-pulse" />
               <span>
                 {latestContextSnapshot.isAvailable
-                  ? `Telemetry: ${latestContextSnapshot.locationLabel}`
+                  ? `Telemetry: ${latestContextSnapshot.locationLabel} (Local Station)`
                   : "No Live Telemetry"}
               </span>
               {latestContextSnapshot.cpcbIndicative?.subIndex && (
@@ -425,7 +425,7 @@ export function AssistantShell() {
                           <span>Observed: {new Date(msg.contextSnapshot.timestamp).toLocaleTimeString()}</span>
                         </span>
                         <span>•</span>
-                        <span>Grounding: {msg.contextSnapshot.locationLabel}</span>
+                        <span>Grounding: {msg.contextSnapshot.locationLabel} (Local Vicinity)</span>
                       </div>
                     )}
                   </div>

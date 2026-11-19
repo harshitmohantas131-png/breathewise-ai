@@ -1,18 +1,22 @@
 /**
- * In-Memory Request Rate Limiter
+ * In-Memory Request Rate Limiter & Client IP Resolver
  *
- * ARCHITECTURAL NOTICE:
- * This rate limiter tracks request counts within an in-memory Map scoped to the active
- * Node.js runtime process.
- *
- * SERVERLESS DEPLOYMENT LIMITATIONS:
- * 1. Single-Instance Scope: In serverless environments (e.g., AWS Lambda, Vercel Serverless),
- *    each cold start or concurrent execution container maintains its own separate memory space.
- * 2. Not Globally Distributed: Rate counters are not synchronized across multi-region serverless
- *    replicas.
- * 3. Production Recommendation: For distributed multi-region rate enforcement across horizontal
- *    serverless instances, replace this in-memory implementation with a distributed datastore
- *    such as Redis (e.g., Upstash Redis with sliding window algorithm).
+ * ARCHITECTURAL NOTICE & DEPLOYMENT ASSUMPTIONS:
+ * 1. Scope: This rate limiter tracks request counts within an in-memory Map scoped
+ *    exclusively to the active Node.js runtime process.
+ * 2. Serverless & Horizontal Scaling Limitations:
+ *    - In multi-instance or serverless environments (e.g. AWS Lambda, Vercel Serverless,
+ *      Kubernetes pods), each container maintains its own separate memory space.
+ *    - In-memory rate limiting is NOT globally distributed and cannot guarantee synchronized
+ *      quota enforcement across multiple concurrent instances.
+ *    - Production Recommendation: For multi-region distributed deployments, replace this
+ *      in-memory store with an atomic distributed store such as Redis / Upstash with sliding-window scripts.
+ * 3. Reverse Proxy Trust Assumption:
+ *    - Client IP extraction relies on standard reverse proxy headers (`CF-Connecting-IP`, `X-Real-IP`,
+ *      or `X-Forwarded-For`).
+ *    - Security Requirement: The upstream reverse proxy / edge perimeter (Cloudflare, AWS ALB, Nginx)
+ *      MUST be configured to strip untrusted incoming client-provided `X-Forwarded-For` headers from
+ *      the public internet before forwarding requests to the application.
  */
 
 export interface RateLimitConfig {
@@ -88,7 +92,6 @@ export class InMemoryRateLimiter {
    * Periodic eviction of stale client keys to prevent unbounded memory growth.
    */
   private maybeCleanup(now: number): void {
-    // Run cleanup at most once every 60 seconds
     if (now - this.lastCleanupTime < 60_000) {
       return;
     }
@@ -102,6 +105,61 @@ export class InMemoryRateLimiter {
       }
     }
   }
+}
+
+/**
+ * Validates IPv4 and IPv6 string formatting to reject spoofed/malformed header values.
+ */
+export function isValidIp(ip: string): boolean {
+  if (!ip || typeof ip !== "string") return false;
+  const trimmed = ip.trim();
+
+  // IPv4 regex (0.0.0.0 to 255.255.255.255)
+  const ipv4Regex =
+    /^(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;
+
+  // IPv6 simplified regex (including localhost ::1)
+  const ipv6Regex =
+    /^(?:[a-fA-F0-9]{1,4}:){1,7}[a-fA-F0-9]{1,4}$|^::1$|^::$|^fe80::[a-fA-F0-9]{1,4}$/i;
+
+  return ipv4Regex.test(trimmed) || ipv6Regex.test(trimmed);
+}
+
+/**
+ * Extracts and sanitizes the client IP address from incoming request headers.
+ * Protects against basic header spoofing by prioritizing authoritative single-IP headers
+ * and validating format before accepting.
+ */
+export function extractClientIp(headers: Headers): string {
+  // 1. Authoritative single-IP proxy headers (e.g. Cloudflare, AWS ALB)
+  const cfConnectingIp = headers.get("cf-connecting-ip");
+  if (cfConnectingIp && isValidIp(cfConnectingIp)) {
+    return cfConnectingIp.trim();
+  }
+
+  const xRealIp = headers.get("x-real-ip");
+  if (xRealIp && isValidIp(xRealIp)) {
+    return xRealIp.trim();
+  }
+
+  // 2. X-Forwarded-For header processing
+  const forwardedFor = headers.get("x-forwarded-for");
+  if (forwardedFor) {
+    const rawIps = forwardedFor.split(",").map((s) => s.trim()).filter(Boolean);
+
+    // In a multi-proxy chain (e.g., client, proxy1, proxy2),
+    // we inspect candidates for valid IP formatting.
+    // Under standard trusted perimeter reverse proxy configurations,
+    // the last valid entry appended by the perimeter or the first valid client IP is checked.
+    for (let i = rawIps.length - 1; i >= 0; i--) {
+      if (isValidIp(rawIps[i])) {
+        return rawIps[i];
+      }
+    }
+  }
+
+  // 3. Fallback identifier when no valid IP header is provided
+  return "anonymous-client";
 }
 
 // Global default singleton instance for assistant chat: 20 requests per 60 seconds per IP

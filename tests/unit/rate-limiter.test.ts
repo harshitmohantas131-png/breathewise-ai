@@ -1,5 +1,9 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { InMemoryRateLimiter } from "@/lib/security/rate-limiter";
+import { describe, it, expect, beforeEach } from "vitest";
+import {
+  InMemoryRateLimiter,
+  isValidIp,
+  extractClientIp,
+} from "@/lib/security/rate-limiter";
 
 describe("InMemoryRateLimiter", () => {
   let limiter: InMemoryRateLimiter;
@@ -59,5 +63,59 @@ describe("InMemoryRateLimiter", () => {
     const allowedAfterReset = limiter.check("client-a");
     expect(allowedAfterReset.allowed).toBe(true);
     expect(allowedAfterReset.remaining).toBe(2);
+  });
+});
+
+describe("Client IP Extraction & Spoofing Defense", () => {
+  it("validates legitimate IPv4 and IPv6 addresses", () => {
+    expect(isValidIp("192.168.1.1")).toBe(true);
+    expect(isValidIp("10.0.0.1")).toBe(true);
+    expect(isValidIp("203.0.113.195")).toBe(true);
+    expect(isValidIp("::1")).toBe(true);
+    expect(isValidIp("2001:0db8:85a3:0000:0000:8a2e:0370:7334")).toBe(true);
+  });
+
+  it("rejects malformed or injection-laden IP strings", () => {
+    expect(isValidIp("")).toBe(false);
+    expect(isValidIp("not-an-ip")).toBe(false);
+    expect(isValidIp("192.168.1.300")).toBe(false);
+    expect(isValidIp("192.168.1.1; DROP TABLE")).toBe(false);
+    expect(isValidIp("192.168.1.1/24")).toBe(false);
+  });
+
+  it("prioritizes authoritative cf-connecting-ip header if valid", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "203.0.113.5",
+      "x-forwarded-for": "10.0.0.1, 10.0.0.2",
+    });
+
+    expect(extractClientIp(headers)).toBe("203.0.113.5");
+  });
+
+  it("prioritizes x-real-ip when cf-connecting-ip is absent", () => {
+    const headers = new Headers({
+      "x-real-ip": "198.51.100.22",
+      "x-forwarded-for": "10.0.0.1",
+    });
+
+    expect(extractClientIp(headers)).toBe("198.51.100.22");
+  });
+
+  it("extracts valid IP from x-forwarded-for chain and ignores invalid parts", () => {
+    const headers = new Headers({
+      "x-forwarded-for": "forged-client-ip, 198.51.100.77",
+    });
+
+    expect(extractClientIp(headers)).toBe("198.51.100.77");
+  });
+
+  it("falls back to anonymous-client if headers are absent or completely malformed", () => {
+    const emptyHeaders = new Headers();
+    expect(extractClientIp(emptyHeaders)).toBe("anonymous-client");
+
+    const forgedHeaders = new Headers({
+      "x-forwarded-for": "attacker-spoofed-string",
+    });
+    expect(extractClientIp(forgedHeaders)).toBe("anonymous-client");
   });
 });

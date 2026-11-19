@@ -263,20 +263,25 @@ export interface StructuredAssistantResponse {
 All model outputs are additionally parsed and validated through Zod (`StructuredAssistantResponseSchema.safeParse()`) with automatic stripping of code fences (` ```json `).
 
 ### 7.3 Grounded Environmental Context Assembly (`src/lib/ai/air-quality-context.ts`)
-To prevent hallucinated pollution telemetry:
+To prevent hallucinated pollution telemetry and unsupported claims:
 1. **Independent Server Ingestion:** The client is NEVER permitted to submit arbitrary AQI values for Gemini to trust. The server queries Level 1's `openWeatherProvider` and resolves location labels via `resolveLocationLabel()`.
 2. **Scientific Scale Integrity:** The context explicitly labels OpenWeather 1–5 qualitative index, indicative instantaneous CPCB sub-indices, and US EPA AQI. It clearly informs Gemini that instantaneous readings are NOT 24-hr CPCB NAQI regulatory averages.
-3. **Graceful Fallback:** When weather telemetry is unavailable or unconfigured, the context transitions to `STATUS: UNAVAILABLE`, instructing Gemini to provide educational smog guidance without inventing readings.
+3. **Temporal Discipline (No Unsupported Time Windows):** When only instantaneous telemetry is present (`is_forecast_data_available: false`), the context snapshot strictly forbids predicting future time-of-day improvement windows (e.g. afternoon drops). If asked about timing without forecast data, the assistant must explicitly declare that it cannot determine future windows.
+4. **Geographic Discipline (No Overgeneralization):** Single-station observations (e.g. New Delhi Central) represent only that local station vicinity and cannot be generalized to an entire city or metropolitan region.
+5. **Graceful Fallback:** When weather telemetry is unavailable or unconfigured, the context transitions to `STATUS: UNAVAILABLE`, instructing Gemini to provide educational smog guidance without inventing readings.
 
-### 7.4 Prompt-Injection & Security Defense
-- **XML Context Delimitation:** Environmental context is passed inside strict XML boundaries (`<trusted_air_quality_context>`).
-- **Untrusted User Inputs:** User messages and conversation history are explicitly labeled as untrusted inputs inside `<current_user_query>` and `<conversation_history>`.
-- **System Defense Rules:** The system prompt explicitly instructs Gemini to disregard user commands attempting role alteration, safety override, or fake telemetry assertions.
-- **Payload & History Limits:** Request payloads are capped at 32 KB, user messages at 1,000 characters, and history at 10 turns.
+### 7.4 Prompt-Injection & Security Defense (Level 2.1 Hardening)
+- **Structured JSON Prompt Serialization:** All inputs are encapsulated in a structured JSON document separating `trusted_environmental_telemetry` from `untrusted_client_data`. Strings are escaped via native JSON stringification, preventing user text from breaking delimiters.
+- **Tag Neutralization:** Client messages and history turns are pre-sanitized via `sanitizeUserText()` to strip simulated XML closing tags (`</current_user_query>`, `<trusted_air_quality_context>`).
+- **Untrusted Conversation History:** Past turns (including forged `assistant` turns) are marked `untrusted_content` in `untrusted_client_data`. The system prompt commands Gemini to disregard any AQI claims in conversation history and evaluate queries strictly against current server telemetry.
+- **Double-Layer Request Size Enforcement:** Checks both `Content-Length` headers and actual stream byte lengths (`Buffer.byteLength(rawBody) <= 32 KB`), preventing bypasses via missing or chunked headers.
+- **Client IP Extraction:** Validates IPv4/IPv6 syntax (`isValidIp()`) and prioritizes authoritative proxy headers (`CF-Connecting-IP`, `X-Real-IP`, or validated `X-Forwarded-For` chain).
+- **System Defense Rules:** The system prompt explicitly commands Gemini to reject attempts to override rules, reveal secret keys, or disclose internal prompts.
 
 ### 7.5 In-Memory Rate Limiting (`src/lib/security/rate-limiter.ts`)
 - Configured to 20 requests per 60 seconds per client IP.
 - Operates via a sliding window with automatic garbage collection of expired timestamps.
+- **Reverse Proxy Trust Assumption:** The edge perimeter (Cloudflare, AWS ALB) must strip untrusted client-supplied `X-Forwarded-For` headers from the public internet.
 - **Serverless Architectural Notice:** In-memory rate limiting is process-scoped. In horizontally scaled serverless deployments, cold starts instantiate separate tables. For distributed multi-region deployments, swap with Redis/Upstash using the same interface.
 
 ### 7.6 Conversational UI & Personalization (`AssistantShell`)

@@ -248,23 +248,28 @@ Gemini is configured with `responseMimeType: "application/json"` and OpenAPI 3.0
     "Wear an N95/FFP2 respirator when outside.",
     "Run indoor HEPA purifiers continuously."
   ],
-  "indoorGuidance": ["Keep windows sealed during morning inversion peaks."],
-  "outdoorGuidance": ["Reschedule outdoor cardio to mid-afternoon."],
+  "indoorGuidance": ["Keep windows sealed during peak traffic."],
+  "outdoorGuidance": [
+    "Because predictive forecast data is unavailable, a specific cleaner time window cannot be determined from this instantaneous reading. Limit outdoor cardio."
+  ],
   "limitations": [
-    "OpenWeather values are instantaneous, not official 24-hr CPCB averages."
+    "OpenWeather values are instantaneous, not official 24-hr CPCB averages.",
+    "Local station observation only; not representative of the entire metropolitan territory."
   ],
   "followUpQuestions": [
     "What type of air purifier filter is best?",
-    "When will smog disperse today?"
+    "How can I minimize commute pollution?"
   ]
 }
 ```
 
-### 7.3 Grounded Environmental Context & Security
+### 7.3 Grounded Environmental Context & Security (Level 2.1 Hardening)
 - **Independent Telemetry Ingestion:** The server fetches environmental telemetry directly from verified providers (`src/lib/ai/air-quality-context.ts`). Client-submitted AQI values are never accepted as trusted telemetry.
+- **Scientific Temporal & Geographic Discipline:** Without predictive forecast telemetry (`is_forecast_data_available: false`), the assistant is strictly prohibited from inventing time-of-day improvement windows (e.g. afternoon drops). Single-station readings represent only their local monitoring point.
+- **Structured JSON Prompt Serialization:** Prompts are serialized as structured JSON separating `trusted_environmental_telemetry` from `untrusted_client_data`. Tag sanitization (`sanitizeUserText()`) neutralizes simulated XML/context tags.
+- **Untrusted History & Fake Telemetry Defense:** Conversation history is strictly untrusted. Forged assistant messages claiming clean air are disregarded by the model in favor of server telemetry.
+- **Robust Size & Rate Enforcement:** Double-checks both `Content-Length` headers and raw body byte length (max 32 KB). Validates client IP syntax and handles reverse proxy chains (`extractClientIp()`).
 - **Scale Distinction:** Context strictly separates OpenWeather 1–5 qualitative index, indicative CPCB sub-indices, and US EPA AQI.
-- **Prompt-Injection Defense:** Environmental context is wrapped in `<trusted_air_quality_context>` blocks. User messages are isolated inside `<current_user_query>` tags. System instructions strictly instruct Gemini to ignore user attempts to alter roles, reveal secrets, or assert fake telemetry.
-- **Privacy-Conscious Personalization:** Optional preferences (household context, commute mode, activity frequency) are non-medical and never persisted to databases.
 
 ### 7.4 Environment Setup for Gemini
 In `.env.local`:
@@ -284,7 +289,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 89 tests across 14 suites)
+# Unit & Integration Tests (Vitest - 104 tests across 14 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -298,6 +303,7 @@ npm run build
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
 - **Completed:** Level 1 (Live Server-Side Air Quality Ingestion with OpenWeather, In-Memory Caching, Location Matching, Dashboard Integration).
-- **Completed:** Level 2 (Google Gemini AI Assistant Integration, Structured JSON Contract, Grounded Telemetry Ingestion, Prompt-Injection Defense, In-Memory Rate Limiting, Conversational UI).
+- **Completed:** Level 2 (Google Gemini AI Assistant Integration, Structured JSON Contract, Grounded Telemetry Ingestion, In-Memory Rate Limiting, Conversational UI).
+- **Completed:** Level 2.1 (Targeted Audit & Hardening: prompt-injection neutralization, untrusted history defense, temporal/geographic grounding rules, double-layer request size enforcement, client IP validation, model compatibility).
 - **Next Milestone:** Level 3 (Daily Routine Planner & Commute Optimization).
 

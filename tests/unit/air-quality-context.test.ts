@@ -161,4 +161,40 @@ describe("Air Quality Context Assembly", () => {
     expect(promptText).toContain("STATUS: UNAVAILABLE");
     expect(promptText).toContain("Do NOT invent or assume current AQI readings");
   });
+
+  it("formatContextObjectForPrompt specifies geographic and temporal bounds strictly", async () => {
+    const { formatContextObjectForPrompt } = await import("@/lib/ai/air-quality-context");
+
+    const verifiedSnapshot = {
+      isAvailable: true,
+      locationLabel: "New Delhi (Central)",
+      latitude: 28.6139,
+      longitude: 77.209,
+      timestamp: "2026-11-19T10:00:00.000Z",
+      provider: "OpenWeather",
+      openWeatherIndex: 5,
+      openWeatherCategory: "Very Poor",
+      pollutants: { pm25: 182.4, pm10: 298.1 },
+      cpcbIndicative: {
+        dominantPollutant: "pm25",
+        subIndex: 348,
+        category: "Very Poor",
+        isOfficial24HrCPCBNAQIAvailable: false,
+      },
+      usEpaAqi: { aqi: 232, category: "Very Unhealthy" },
+      scientificLimitations: [
+        "Observation Scope: Local monitoring vicinity only.",
+        "Forecast Telemetry: Predictive forecast data is NOT available.",
+      ],
+      isForecast: false,
+    };
+
+    const contextObj = formatContextObjectForPrompt(verifiedSnapshot);
+
+    expect(contextObj.is_forecast_data_available).toBe(false);
+    expect(contextObj.geographic_scope).toContain("Local monitoring station vicinity only");
+    expect(contextObj.geographic_scope).toContain("NOT representative of entire city");
+    expect(contextObj.temporal_scope).toContain("Predictive forecast is NOT available");
+    expect(contextObj.temporal_scope).toContain("cannot predict future hours");
+  });
 });

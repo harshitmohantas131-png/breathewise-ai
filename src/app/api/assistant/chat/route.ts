@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { AssistantChatRequestSchema } from "@/lib/validation/assistant-schema";
 import { getTrustedAirQualityContext } from "@/lib/ai/air-quality-context";
 import { generateAssistantResponse } from "@/lib/ai/gemini-client";
-import { assistantRateLimiter } from "@/lib/security/rate-limiter";
+import { assistantRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +11,7 @@ const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Enforce payload size limit
+    // 1. Enforce payload size limit via Content-Length header (if present)
     const contentLength = request.headers.get("content-length");
     if (contentLength && parseInt(contentLength, 10) > MAX_PAYLOAD_BYTES) {
       return NextResponse.json(
@@ -23,13 +23,34 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 2. Enforce per-client IP rate limiting
-    const forwardedFor = request.headers.get("x-forwarded-for");
-    const clientIp =
-      forwardedFor?.split(",")[0]?.trim() ||
-      request.headers.get("x-real-ip") ||
-      "anonymous-client";
+    // 2. Read raw request text and verify actual byte length
+    // Prevents chunked or misleading header bypasses where Content-Length is missing or forged
+    let rawBody: string;
+    try {
+      rawBody = await request.text();
+    } catch {
+      return NextResponse.json(
+        {
+          error: "Failed to read request body stream.",
+          code: "STREAM_READ_ERROR",
+        },
+        { status: 400 }
+      );
+    }
 
+    const actualByteLength = Buffer.byteLength(rawBody, "utf8");
+    if (actualByteLength > MAX_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        {
+          error: "Request payload too large. Maximum permitted size is 32 KB.",
+          code: "PAYLOAD_TOO_LARGE",
+        },
+        { status: 413 }
+      );
+    }
+
+    // 3. Enforce per-client IP rate limiting with validated IP extractor
+    const clientIp = extractClientIp(request.headers);
     const rateResult = assistantRateLimiter.check(clientIp);
     if (!rateResult.allowed) {
       return NextResponse.json(
@@ -47,10 +68,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Parse and validate JSON input with Zod
+    // 4. Parse and validate JSON input with Zod
     let body: unknown;
     try {
-      body = await request.json();
+      body = JSON.parse(rawBody);
     } catch {
       return NextResponse.json(
         {
@@ -75,14 +96,14 @@ export async function POST(request: NextRequest) {
 
     const { message, history, location, preferences } = validation.data;
 
-    // 4. Assemble trusted environmental context server-side
+    // 5. Assemble trusted environmental context server-side
     // Client-submitted AQI values are never accepted; context is retrieved verified server-side
     const contextSnapshot = await getTrustedAirQualityContext({
       latitude: location?.lat,
       longitude: location?.lon,
     });
 
-    // 5. Invoke Gemini with strict prompt isolation and structured JSON schema
+    // 6. Invoke Gemini with strict prompt isolation and structured JSON schema
     const assistantResult = await generateAssistantResponse({
       userMessage: message,
       history,
@@ -90,7 +111,7 @@ export async function POST(request: NextRequest) {
       preferences,
     });
 
-    // 6. Return consistent, validated assistant response
+    // 7. Return consistent, validated assistant response
     const uniqueMessageId = `asst_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 
     return NextResponse.json(
@@ -155,6 +176,21 @@ export async function POST(request: NextRequest) {
           code: "UPSTREAM_RATE_LIMITED",
         },
         { status: 429 }
+      );
+    }
+
+    // Model Not Found / Unsupported Model Error
+    if (
+      message.includes("not found") ||
+      message.includes("is not supported") ||
+      message.includes("MODEL_NOT_FOUND")
+    ) {
+      return NextResponse.json(
+        {
+          error: "Configured Gemini model is not found or unsupported by the API.",
+          code: "MODEL_NOT_FOUND",
+        },
+        { status: 502 }
       );
     }
 

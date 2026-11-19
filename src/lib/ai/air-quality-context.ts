@@ -19,7 +19,9 @@ export interface ContextRetrievalOptions {
  *    Client-submitted AQI values are never trusted or accepted as verified readings.
  * 2. Scientific Scale Separation: Clearly demarcates OpenWeather 1-5, CPCB indicative sub-indices,
  *    and US EPA AQI.
- * 3. Graceful Degradation: If OpenWeather is unconfigured or unavailable, produces an educational
+ * 3. Temporal & Geographic Integrity: Prohibits claiming city-wide generalization from a single
+ *    monitoring point, and prohibits predicting time-specific improvements without forecast data.
+ * 4. Graceful Degradation: If OpenWeather is unconfigured or unavailable, produces an educational
  *    context indicating that live location-specific data is absent.
  */
 export async function getTrustedAirQualityContext(
@@ -53,6 +55,8 @@ export async function getTrustedAirQualityContext(
       "OpenWeather readings are instantaneous surface measurements, not 24-hour certified averages.",
       "CPCB values shown are indicative instantaneous sub-indices. Official Indian National AQI legally mandates a 24-hour time-weighted average across at least 3 pollutants.",
       "OpenWeather qualitative index operates on a 1–5 integer scale and is strictly distinct from CPCB and US EPA 0–500 scales.",
+      `Observation Scope: This reading reflects the local monitoring vicinity of ${reading.location.city || locationLabel}. It must NOT be described as representative of the entire city or region.`,
+      "Forecast Telemetry: Predictive forecast data is NOT available in this snapshot. Time-specific future improvement windows cannot be determined from this instantaneous observation.",
     ];
 
     const cpcbSubIndex = reading.metadata?.indicativeSubIndices?.cpcbPM25SubIndex ?? reading.aqi;
@@ -121,6 +125,7 @@ function createUnavailableContext(
     scientificLimitations: [
       "Live environmental telemetry is currently unavailable. No verified sensor measurements exist for this query.",
       "Guidance must be general, educational, and not assert specific live pollutant concentrations.",
+      "Predictive forecast data is unavailable. No specific future time improvement windows can be determined.",
     ],
   };
 }
@@ -143,8 +148,65 @@ function mapOpenWeatherIndexToCategory(index?: number): string {
 }
 
 /**
+ * Produces a typed, JSON-serializable representation of environmental telemetry
+ * for structured prompt packaging.
+ */
+export function formatContextObjectForPrompt(context: EnvironmentalContextSnapshot) {
+  if (!context.isAvailable) {
+    return {
+      status: "UNAVAILABLE",
+      reason: context.unavailabilityReason || "No live telemetry available",
+      location_requested: context.locationLabel,
+      coordinates: { latitude: context.latitude, longitude: context.longitude },
+      is_forecast_data_available: false,
+      scientific_guideline:
+        "No verified live pollution readings exist for this location. Do NOT invent AQI values or future time improvement windows.",
+    };
+  }
+
+  const p = context.pollutants || {};
+  return {
+    status: "VERIFIED_LIVE_TELEMETRY",
+    observation_time_utc: context.timestamp,
+    location: context.locationLabel,
+    coordinates: { latitude: context.latitude, longitude: context.longitude },
+    data_provider: context.provider,
+    is_forecast_data_available: context.isForecast === true,
+    geographic_scope:
+      "Local monitoring station vicinity only. NOT representative of entire city or metropolitan territory.",
+    temporal_scope:
+      "Instantaneous surface observation. Predictive forecast is NOT available; cannot predict future hours.",
+    raw_provider_index: {
+      scale: "openweather-1-5",
+      value: context.openWeatherIndex ?? null,
+      category: context.openWeatherCategory ?? "Unknown",
+    },
+    indicative_cpcb_subindex: {
+      dominant_pollutant: context.cpcbIndicative?.dominantPollutant ?? "N/A",
+      sub_index: context.cpcbIndicative?.subIndex ?? null,
+      category: context.cpcbIndicative?.category ?? "N/A",
+      is_official_24hr_cpcb_naqi: false,
+    },
+    indicative_us_epa_aqi: {
+      aqi: context.usEpaAqi?.aqi ?? null,
+      category: context.usEpaAqi?.category ?? "N/A",
+    },
+    measured_pollutant_concentrations: {
+      pm25_ug_m3: p.pm25 ?? null,
+      pm10_ug_m3: p.pm10 ?? null,
+      no2_ug_m3: p.no2 ?? null,
+      so2_ug_m3: p.so2 ?? null,
+      co_ug_m3: p.co ?? null,
+      o3_ug_m3: p.o3 ?? null,
+      nh3_ug_m3: p.nh3 ?? null,
+    },
+    scientific_limitations: context.scientificLimitations,
+  };
+}
+
+/**
  * Formats the environmental context snapshot into an XML-delimited prompt block
- * for strong prompt-injection isolation.
+ * for backwards-compatibility or text-mode consumers.
  */
 export function formatContextForPrompt(
   context: EnvironmentalContextSnapshot
@@ -154,6 +216,7 @@ export function formatContextForPrompt(
 STATUS: UNAVAILABLE
 REASON: ${context.unavailabilityReason || "No live telemetry available"}
 LOCATION_REQUESTED: ${context.locationLabel} (${context.latitude.toFixed(4)}, ${context.longitude.toFixed(4)})
+IS_FORECAST_DATA_AVAILABLE: FALSE
 NOTICE: You do not have verified live pollution readings for this location. Do NOT invent or assume current AQI readings. Provide general educational guidance and explicitly inform the user that live air data could not be retrieved.
 </trusted_air_quality_context>`;
   }
@@ -164,6 +227,8 @@ STATUS: VERIFIED_LIVE_TELEMETRY
 OBSERVATION_TIME_UTC: ${context.timestamp}
 LOCATION: ${context.locationLabel} (${context.latitude.toFixed(4)}, ${context.longitude.toFixed(4)})
 DATA_PROVIDER: ${context.provider}
+IS_FORECAST_DATA_AVAILABLE: FALSE
+GEOGRAPHIC_SCOPE: Local monitoring station vicinity only. NOT representative of the entire city or region.
 RAW_PROVIDER_INDEX: ${context.openWeatherIndex ?? "N/A"} / 5 (${context.openWeatherCategory ?? "N/A"}) [Scale: 1=Good, 2=Fair, 3=Moderate, 4=Poor, 5=Very Poor]
 INDICATIVE_CPCB_SUBINDEX: ${context.cpcbIndicative?.subIndex ?? "N/A"} (${context.cpcbIndicative?.category ?? "N/A"}) [DOMINANT: ${context.cpcbIndicative?.dominantPollutant ?? "N/A"}]
 INDICATIVE_US_EPA_AQI: ${context.usEpaAqi?.aqi ?? "N/A"} (${context.usEpaAqi?.category ?? "N/A"})
