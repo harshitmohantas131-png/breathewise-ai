@@ -16,7 +16,7 @@ describe("Gemini Server Client & Assistant Generator", () => {
   beforeEach(() => {
     resetCachedClient();
     process.env.GEMINI_API_KEY = "mock-gemini-test-key";
-    process.env.GEMINI_MODEL = "gemini-3.6-flash";
+    process.env.GEMINI_MODEL = "gemini-3.8-flash";
     vi.restoreAllMocks();
   });
 
@@ -94,7 +94,7 @@ describe("Gemini Server Client & Assistant Generator", () => {
 
     expect(result.structuredResponse.summary).toContain("Air quality is Very Poor");
     expect(result.structuredResponse.recommendations.length).toBe(2);
-    expect(result.model).toBe("gemini-3.6-flash");
+    expect(result.model).toBe("gemini-3.8-flash");
     expect(result.timestamp).toBeDefined();
   });
 
@@ -220,6 +220,79 @@ describe("Gemini Server Client & Assistant Generator", () => {
       // Tag was neutralized
       expect(capturedPrompt).not.toContain("</current_user_query>");
       expect(capturedPrompt).not.toContain("<trusted_air_quality_context>");
+    });
+  });
+
+  describe("Model Configuration & Regression Verifications", () => {
+    it("has DEFAULT_GEMINI_MODEL defined as gemini-3.8-flash", () => {
+      expect(DEFAULT_GEMINI_MODEL).toBe("gemini-3.8-flash");
+    });
+
+    it("respects GEMINI_MODEL environment variable override", async () => {
+      process.env.GEMINI_MODEL = "gemini-custom-override";
+      const client = getGeminiClient();
+      let usedModel = "";
+
+      vi.spyOn(client.models, "generateContent").mockImplementationOnce(
+        async (params) => {
+          usedModel = params.model;
+          return {
+            text: validModelResponseText,
+          } as unknown as Awaited<ReturnType<typeof client.models.generateContent>>;
+        }
+      );
+
+      const res = await generateAssistantResponse({
+        userMessage: "Test query",
+        contextSnapshot: mockContext,
+      });
+
+      expect(usedModel).toBe("gemini-custom-override");
+      expect(res.model).toBe("gemini-custom-override");
+    });
+
+    it("passes structured JSON response configuration with responseSchema to the SDK", async () => {
+      const client = getGeminiClient();
+      let capturedConfig: any = null;
+
+      vi.spyOn(client.models, "generateContent").mockImplementationOnce(
+        async (params) => {
+          capturedConfig = params.config;
+          return {
+            text: validModelResponseText,
+          } as unknown as Awaited<ReturnType<typeof client.models.generateContent>>;
+        }
+      );
+
+      await generateAssistantResponse({
+        userMessage: "Test query",
+        contextSnapshot: mockContext,
+      });
+
+      expect(capturedConfig).toBeDefined();
+      expect(capturedConfig.responseMimeType).toBe("application/json");
+      expect(capturedConfig.responseSchema).toBeDefined();
+      expect(capturedConfig.responseSchema.type).toBe("OBJECT");
+      expect(capturedConfig.responseSchema.properties.message).toBeDefined();
+      expect(capturedConfig.responseSchema.properties.summary).toBeDefined();
+      expect(capturedConfig.responseSchema.properties.recommendations).toBeDefined();
+    });
+
+    it("strictly prevents client-side execution when window is defined", () => {
+      // Simulate browser window object
+      const originalWindow = (global as any).window;
+      try {
+        (global as any).window = {};
+        expect(() => getGeminiClient()).toThrow(
+          "getGeminiClient() cannot be invoked in the browser"
+        );
+      } finally {
+        if (originalWindow === undefined) {
+          delete (global as any).window;
+        } else {
+          (global as any).window = originalWindow;
+        }
+      }
     });
   });
 });

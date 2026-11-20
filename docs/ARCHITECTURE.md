@@ -243,7 +243,7 @@ The conversational air-quality guidance assistant is powered by Google Gemini vi
 - **Package Boundary:** All Gemini modules (`src/lib/ai/gemini-client.ts`, `src/lib/ai/air-quality-context.ts`) import `"server-only"` to prevent accidental inclusion in client bundles at compile time.
 - **Environment Variables:**
   - `GEMINI_API_KEY`: Server-side API key. Never exposed via `NEXT_PUBLIC_` variables.
-  - `GEMINI_MODEL`: Configurable Gemini model string, defaulting to `gemini-3.6-flash`.
+  - `GEMINI_MODEL`: Configurable Gemini model string, defaulting to `gemini-3.8-flash`.
 - **Runtime Defensive Guard:** `getGeminiClient()` checks `typeof window !== "undefined"` and throws if invoked client-side.
 - **Error Sanitization:** All catch blocks in API routes intercept raw SDK errors and translate them into standardized application error codes (`CONFIG_ERROR`, `TIMEOUT_ERROR`, `AUTH_ERROR`, `RATE_LIMITED`, `MODEL_PARSE_ERROR`), preventing raw upstream traces or keys from leaking to browsers.
 

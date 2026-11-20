@@ -26,7 +26,7 @@ import { EnvironmentalContextSnapshot, UserPreferences } from "@/types/assistant
 let cachedClient: GoogleGenAI | null = null;
 
 export const DEFAULT_GEMINI_MODEL =
-  process.env.GEMINI_MODEL || "gemini-3.6-flash";
+  process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
 export function getGeminiClient(): GoogleGenAI {
   if (typeof window !== "undefined") {
@@ -143,7 +143,7 @@ export async function generateAssistantResponse(
   options: GenerateAssistantOptions
 ): Promise<AssistantGenerationResult> {
   const client = getGeminiClient();
-  const model = options.modelName || DEFAULT_GEMINI_MODEL;
+  const model = options.modelName || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
   const timeoutMs = options.timeoutMs ?? 15_000;
 
   const controller = new AbortController();

@@ -275,7 +275,7 @@ Gemini is configured with `responseMimeType: "application/json"` and OpenAPI 3.0
 In `.env.local`:
 ```bash
 GEMINI_API_KEY=your_actual_gemini_api_key_here
-GEMINI_MODEL=gemini-3.6-flash
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
 ---

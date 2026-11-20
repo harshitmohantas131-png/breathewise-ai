@@ -86,7 +86,7 @@ describe("POST /api/daily-routine Integration Route", () => {
     );
     vi.spyOn(routinePlannerModule, "generateDailyRoutine").mockResolvedValueOnce({
       routine: mockRoutineResponse,
-      model: "gemini-3.6-flash",
+      model: "gemini-3.8-flash",
       timestamp: "2026-11-20T08:00:01.000Z",
     });
 
@@ -185,7 +185,7 @@ describe("POST /api/daily-routine Integration Route", () => {
       .mockResolvedValueOnce(mockSnapshot);
     vi.spyOn(routinePlannerModule, "generateDailyRoutine").mockResolvedValueOnce({
       routine: mockRoutineResponse,
-      model: "gemini-3.6-flash",
+      model: "gemini-3.8-flash",
       timestamp: "2026-11-20T08:00:01.000Z",
     });
 

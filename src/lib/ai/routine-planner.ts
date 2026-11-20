@@ -165,7 +165,7 @@ export async function generateDailyRoutine(
   options: GenerateRoutineOptions
 ): Promise<RoutineGenerationResult> {
   const client = getGeminiClient();
-  const model = options.modelName || DEFAULT_GEMINI_MODEL;
+  const model = options.modelName || process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
   const timeoutMs = options.timeoutMs ?? 15_000;
 
   const controller = new AbortController();

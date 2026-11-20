@@ -60,7 +60,7 @@ describe("POST /api/assistant/chat Integration Route", () => {
     );
     vi.spyOn(geminiClientModule, "generateAssistantResponse").mockResolvedValueOnce({
       structuredResponse: mockStructuredOutput,
-      model: "gemini-3.6-flash",
+      model: "gemini-3.8-flash",
       timestamp: "2026-11-19T10:00:01.000Z",
     });
 
@@ -247,7 +247,7 @@ describe("POST /api/assistant/chat Integration Route", () => {
     );
     vi.spyOn(geminiClientModule, "generateAssistantResponse").mockResolvedValueOnce({
       structuredResponse: mockStructuredOutput,
-      model: "gemini-3.6-flash",
+      model: "gemini-3.8-flash",
       timestamp: "2026-11-19T10:00:01.000Z",
     });
 
