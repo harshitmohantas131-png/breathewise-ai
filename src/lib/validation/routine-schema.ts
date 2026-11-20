@@ -79,6 +79,7 @@ export type DailyRoutineResponseOutput = z.infer<
 
 /**
  * Zod schema for user lifestyle and routine preferences.
+ * Only practical lifestyle fields are collected (no health or medical history).
  */
 export const DailyRoutinePreferencesSchema = z.object({
   householdType: z
@@ -88,10 +89,6 @@ export const DailyRoutinePreferencesSchema = z.object({
     .enum(["walking", "cycling", "public_transport", "car"])
     .optional(),
   outdoorActivityFrequency: z.enum(["daily", "occasional", "rare"]).optional(),
-  notes: z
-    .string()
-    .max(200, "Preferences notes cannot exceed 200 characters")
-    .optional(),
 });
 
 /**
@@ -177,14 +174,24 @@ export function parseAndValidateRoutineJson(
  * Validates that the generated routine does not invent unsupported quantitative
  * emission savings claims (e.g., "saved 2.4 kg of CO2" or "reduced PM2.5 by 40%").
  *
- * Qualitative phrasing (e.g. "significantly lowers personal emissions",
- * "reduces tailpipe pollution") is permitted and encouraged.
+ * CRITICAL DISCRIMINATION RULES:
+ * 1. Must REJECT fabricated quantitative CO2, PM2.5, or carbon mass savings/reductions.
+ * 2. Must REJECT unsupported percentage emission reduction assertions ("cuts emissions by 30%").
+ * 3. Must NOT reject legitimate measured environmental telemetry concentrations (e.g. "PM2.5 of 120 µg/m³",
+ *    "peak PM2.5 ~115 µg/m³", "sub-index 260", "OpenWeather index 4/5").
+ * 4. Must NOT confuse ordinary time labels ("06:00 – 12:00", "at 08:30"), dates ("2026-11-20"),
+ *    or activity counts ("combines 2 errands") with emission reduction claims.
+ * 5. Qualitative phrasing (e.g. "significantly lowers personal emissions",
+ *    "reduces tailpipe pollution") is permitted and encouraged.
  */
 const UNSUPPORTED_NUMERICAL_REGEX =
-  /(?:saved|avoids?|reduced?|cuts?)\s+\d+(?:\.\d+)?\s*(?:kg|kilograms?|tons?|tonnes?|grams?)\s*(?:of\s*)?(?:co2|carbon|pm2\.5|emissions)/i;
+  /\b(?:saved|avoids?|reduced?|cuts?|avoiding)\s+\d+(?:\.\d+)?\s*(?:kg|kilograms?|tons?|tonnes?|grams?|g)\s*(?:of\s*)?(?:co2|carbon|pm2\.5|emissions)\b/i;
 
 const UNSUPPORTED_PERCENT_CLAIM_REGEX =
-  /(?:cuts?|reduces?|lowers?|avoids?)\s+(?:emissions|pollution|pm2\.5)\s+by\s+\d+%/i;
+  /\b(?:cuts?|reduces?|lowers?|avoids?)\s+(?:emissions|pollution|pm2\.5)\s+by\s+\d+(?:\.\d+)?%/i;
+
+const UNSUPPORTED_CARBON_CLAIM_REGEX =
+  /\b(?:saves?|yields?|prevents?)\s+\d+(?:\.\d+)?\s*(?:kg|kilograms?|tons?|tonnes?)\s*(?:of\s*)?(?:co2|carbon)\b/i;
 
 export function validateNoUnsupportedNumericalClaims(
   response: DailyRoutineResponse
@@ -192,6 +199,8 @@ export function validateNoUnsupportedNumericalClaims(
   const violations: string[] = [];
 
   const checkText = (text: string, context: string) => {
+    if (!text || typeof text !== "string") return;
+
     if (UNSUPPORTED_NUMERICAL_REGEX.test(text)) {
       violations.push(
         `Unsupported quantitative emission claim detected in ${context}: "${text}"`
@@ -200,6 +209,11 @@ export function validateNoUnsupportedNumericalClaims(
     if (UNSUPPORTED_PERCENT_CLAIM_REGEX.test(text)) {
       violations.push(
         `Unsupported percentage reduction claim detected in ${context}: "${text}"`
+      );
+    }
+    if (UNSUPPORTED_CARBON_CLAIM_REGEX.test(text)) {
+      violations.push(
+        `Unsupported quantitative carbon claim detected in ${context}: "${text}"`
       );
     }
   };

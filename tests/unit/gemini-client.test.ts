@@ -16,7 +16,7 @@ describe("Gemini Server Client & Assistant Generator", () => {
   beforeEach(() => {
     resetCachedClient();
     process.env.GEMINI_API_KEY = "mock-gemini-test-key";
-    process.env.GEMINI_MODEL = "gemini-2.0-flash";
+    process.env.GEMINI_MODEL = "gemini-3.6-flash";
     vi.restoreAllMocks();
   });
 
@@ -94,7 +94,7 @@ describe("Gemini Server Client & Assistant Generator", () => {
 
     expect(result.structuredResponse.summary).toContain("Air quality is Very Poor");
     expect(result.structuredResponse.recommendations.length).toBe(2);
-    expect(result.model).toBe("gemini-2.0-flash");
+    expect(result.model).toBe("gemini-3.6-flash");
     expect(result.timestamp).toBeDefined();
   });
 

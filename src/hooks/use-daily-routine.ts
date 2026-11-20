@@ -51,7 +51,6 @@ export function useDailyRoutine(): UseDailyRoutineState {
     householdType: "family",
     commuteMode: "public_transport",
     outdoorActivityFrequency: "occasional",
-    notes: "",
   });
 
   const lastAttemptRef = useRef<{

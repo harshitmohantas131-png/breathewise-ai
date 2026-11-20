@@ -16,47 +16,62 @@ export interface RoutineContextOptions {
 }
 
 /**
- * Calculates local timezone offset in milliseconds based on longitude.
- * Specifically handles India Standard Time (IST: UTC+5:30) with exact precision.
+ * India Standard Time (IST) offset in milliseconds: UTC+05:30 (+19800000 ms).
+ * Indian urban monitoring centers use IST uniformly without daylight saving shifts.
  */
-function getLocalTimeOffsetMs(longitude: number): number {
-  // India longitude range roughly 68°E to 98°E -> IST is UTC+5:30
-  if (longitude >= 68 && longitude <= 98) {
-    return 5.5 * 60 * 60 * 1000;
-  }
-  // Approximate standard solar time offset: 15° per hour
-  const hours = Math.round(longitude / 15);
-  return hours * 60 * 60 * 1000;
+export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+/**
+ * Converts a UTC timestamp (ISO string or epoch ms) to an IST Date object.
+ * Performs the UTC-to-IST conversion exactly once.
+ * Returns null if the timestamp is missing, malformed, or invalid.
+ */
+export function convertUtcToIst(
+  timestamp: string | number | null | undefined
+): Date | null {
+  if (!timestamp) return null;
+  const utcDate =
+    typeof timestamp === "number"
+      ? new Date(timestamp < 1e11 ? timestamp * 1000 : timestamp)
+      : new Date(timestamp);
+  if (isNaN(utcDate.getTime())) return null;
+  return new Date(utcDate.getTime() + IST_OFFSET_MS);
 }
 
 /**
- * Maps a timestamp to one of the 4 diurnal periods based on local hour.
- * - morning: 06:00 - 11:59
- * - afternoon: 12:00 - 16:59
- * - evening: 17:00 - 20:59
- * - night: 21:00 - 05:59
+ * Maps an observation timestamp to one of the four diurnal periods strictly based on IST.
+ *
+ * Diurnal Time Boundaries in IST (UTC+05:30):
+ * - morning:   06:00 to 11:59:59 IST (hours 6 <= h < 12)
+ * - afternoon: 12:00 to 16:59:59 IST (hours 12 <= h < 17)
+ * - evening:   17:00 to 20:59:59 IST (hours 17 <= h < 21)
+ * - night:     21:00 to 05:59:59 IST (spans midnight: hours 21..23 on day D, and 0..5 on day D+1)
+ *
+ * Returns null if the timestamp is missing or malformed.
  */
 export function getDiurnalPeriod(
-  timestamp: string,
-  longitude: number
-): DailyPeriod {
-  const utcDate = new Date(timestamp);
-  const offsetMs = getLocalTimeOffsetMs(longitude);
-  const localDate = new Date(utcDate.getTime() + offsetMs);
-  const localHour = localDate.getUTCHours();
+  timestamp: string | Date | null | undefined,
+  _longitude?: number
+): DailyPeriod | null {
+  const istDate =
+    timestamp instanceof Date ? timestamp : convertUtcToIst(timestamp);
+  if (!istDate) return null;
 
-  if (localHour >= 6 && localHour < 12) return "morning";
-  if (localHour >= 12 && localHour < 17) return "afternoon";
-  if (localHour >= 17 && localHour < 21) return "evening";
-  return "night";
+  // Adding IST_OFFSET_MS to UTC ms means getUTCHours() yields the exact IST hour
+  const istHour = istDate.getUTCHours();
+
+  if (istHour >= 6 && istHour < 12) return "morning";
+  if (istHour >= 12 && istHour < 17) return "afternoon";
+  if (istHour >= 17 && istHour < 21) return "evening";
+  return "night"; // Spans midnight: 21, 22, 23, and 0, 1, 2, 3, 4, 5
 }
 
 /**
- * Aggregates 24 hourly forecast items into diurnal bins.
+ * Aggregates 24 hourly forecast items into diurnal bins using strictly converted IST timestamps.
  */
 export function aggregateDiurnalForecast(
   forecastItems: HourlyForecastItem[],
-  longitude: number
+  _longitude?: number
 ): DiurnalForecastBin[] {
   const periods: DailyPeriod[] = ["morning", "afternoon", "evening", "night"];
 
@@ -64,10 +79,10 @@ export function aggregateDiurnalForecast(
     DailyPeriod,
     { label: string; hoursRange: string }
   > = {
-    morning: { label: "Morning", hoursRange: "06:00 – 12:00" },
-    afternoon: { label: "Afternoon", hoursRange: "12:00 – 17:00" },
-    evening: { label: "Evening", hoursRange: "17:00 – 21:00" },
-    night: { label: "Night", hoursRange: "21:00 – 06:00" },
+    morning: { label: "Morning", hoursRange: "06:00 – 12:00 IST" },
+    afternoon: { label: "Afternoon", hoursRange: "12:00 – 17:00 IST" },
+    evening: { label: "Evening", hoursRange: "17:00 – 21:00 IST" },
+    night: { label: "Night", hoursRange: "21:00 – 06:00 IST (spans midnight)" },
   };
 
   const bins: Record<DailyPeriod, HourlyForecastItem[]> = {
@@ -78,8 +93,11 @@ export function aggregateDiurnalForecast(
   };
 
   for (const item of forecastItems) {
-    const period = getDiurnalPeriod(item.timestamp, longitude);
-    bins[period].push(item);
+    if (!item || !item.timestamp) continue;
+    const period = getDiurnalPeriod(item.timestamp);
+    if (period) {
+      bins[period].push(item);
+    }
   }
 
   return periods.map((period) => {
@@ -92,8 +110,9 @@ export function aggregateDiurnalForecast(
         label: cfg.label,
         hoursRange: cfg.hoursRange,
         forecastCount: 0,
+        isAvailable: false,
         timestamps: [],
-        summary: `No specific hourly forecast observations available for ${cfg.label} window.`,
+        summary: `No verified forecast observations available for the ${cfg.label} window (${cfg.hoursRange}). General diurnal guidelines apply.`,
       };
     }
 
@@ -111,7 +130,7 @@ export function aggregateDiurnalForecast(
 
     const pm25Values = items
       .map((i) => i.pollutants?.pm25)
-      .filter((v): v is number => typeof v === "number");
+      .filter((v): v is number => typeof v === "number" && !isNaN(v));
     const maxPm25 =
       pm25Values.length > 0 ? Math.max(...pm25Values) : undefined;
 
@@ -141,6 +160,7 @@ export function aggregateDiurnalForecast(
       label: cfg.label,
       hoursRange: cfg.hoursRange,
       forecastCount: items.length,
+      isAvailable: true,
       avgProviderIndex,
       dominantPollutant,
       maxPm25,
@@ -245,11 +265,11 @@ export async function getTrustedRoutineContext(
 
   if (dataAvailability === "current_only") {
     limitations.push(
-      "Predictive Forecast Telemetry Unavailable: Hourly forecasts could not be retrieved. Daily routine recommendations are conservative and based on general diurnal smog patterns. Exact hourly improvement windows cannot be guaranteed."
+      "Predictive Forecast Telemetry Unavailable: Hourly forecasts could not be retrieved. Daily routine recommendations are conservative and based on general diurnal smog patterns. The system does not infer future weather or pollution conditions from instantaneous observations. Exact hourly improvement windows cannot be guaranteed."
     );
   } else {
     limitations.push(
-      "Forecast Telemetry: Predictive observations reflect OpenWeather atmospheric dispersion models and are subject to local meteorological shifts."
+      "Forecast Telemetry: Predictive observations reflect OpenWeather atmospheric dispersion models over broad geographic intervals. These are forecast intervals, not guaranteed exposure conditions at every individual street location or micro-corridor."
     );
   }
 
@@ -373,6 +393,7 @@ export function formatRoutineContextForPrompt(
       ? snapshot.diurnalForecast.map((b) => ({
           period: b.period,
           hours_range: b.hoursRange,
+          is_available: b.isAvailable ?? b.forecastCount > 0,
           forecast_observations_count: b.forecastCount,
           average_openweather_index_1_to_5: b.avgProviderIndex ?? "N/A",
           peak_pm2_5_ug_m3: b.maxPm25 ?? "N/A",

@@ -26,7 +26,7 @@ import { EnvironmentalContextSnapshot, UserPreferences } from "@/types/assistant
 let cachedClient: GoogleGenAI | null = null;
 
 export const DEFAULT_GEMINI_MODEL =
-  process.env.GEMINI_MODEL || "gemini-2.0-flash";
+  process.env.GEMINI_MODEL || "gemini-3.6-flash";
 
 export function getGeminiClient(): GoogleGenAI {
   if (typeof window !== "undefined") {

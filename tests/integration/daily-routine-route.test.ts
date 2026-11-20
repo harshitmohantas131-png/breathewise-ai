@@ -86,7 +86,7 @@ describe("POST /api/daily-routine Integration Route", () => {
     );
     vi.spyOn(routinePlannerModule, "generateDailyRoutine").mockResolvedValueOnce({
       routine: mockRoutineResponse,
-      model: "gemini-2.0-flash",
+      model: "gemini-3.6-flash",
       timestamp: "2026-11-20T08:00:01.000Z",
     });
 
@@ -118,14 +118,14 @@ describe("POST /api/daily-routine Integration Route", () => {
   });
 
   it("rejects oversized request payloads exceeding 32 KB with 413", async () => {
-    const hugeNotes = "A".repeat(33 * 1024);
+    const hugePayload = "A".repeat(33 * 1024);
     const req = new NextRequest("http://localhost:3000/api/daily-routine", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "content-length": (34 * 1024).toString(),
       },
-      body: JSON.stringify({ notes: hugeNotes }),
+      body: JSON.stringify({ padding: hugePayload }),
     });
 
     const res = await dailyRoutineHandler(req);
@@ -185,7 +185,7 @@ describe("POST /api/daily-routine Integration Route", () => {
       .mockResolvedValueOnce(mockSnapshot);
     vi.spyOn(routinePlannerModule, "generateDailyRoutine").mockResolvedValueOnce({
       routine: mockRoutineResponse,
-      model: "gemini-2.0-flash",
+      model: "gemini-3.6-flash",
       timestamp: "2026-11-20T08:00:01.000Z",
     });
 

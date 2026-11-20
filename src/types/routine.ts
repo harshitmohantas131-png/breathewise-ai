@@ -60,7 +60,6 @@ export interface DailyRoutinePreferences {
   householdType?: HouseholdType;
   commuteMode?: CommuteMode;
   outdoorActivityFrequency?: OutdoorActivityFrequency;
-  notes?: string;
 }
 
 /**
@@ -83,6 +82,7 @@ export interface DiurnalForecastBin {
   label: string;
   hoursRange: string;
   forecastCount: number;
+  isAvailable?: boolean;
   avgProviderIndex?: number;
   dominantPollutant?: string;
   maxPm25?: number;

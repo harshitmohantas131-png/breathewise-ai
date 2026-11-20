@@ -185,7 +185,6 @@ export async function generateDailyRoutine(
           commute_mode: options.preferences?.commuteMode || "unspecified",
           outdoor_activity_frequency:
             options.preferences?.outdoorActivityFrequency || "unspecified",
-          notes: sanitizeUserText(options.preferences?.notes || ""),
         },
       },
     };

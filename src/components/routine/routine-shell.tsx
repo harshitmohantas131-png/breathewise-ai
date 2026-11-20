@@ -295,25 +295,6 @@ export function RoutineShell() {
                   <option value="rare">Rare / Mostly Indoor Activity</option>
                 </select>
               </div>
-
-              <div className="md:col-span-3">
-                <label className="font-semibold text-forest-950 block mb-1">
-                  Specific Household Conditions (Optional, max 200 chars)
-                </label>
-                <input
-                  type="text"
-                  maxLength={200}
-                  placeholder="e.g., Toddler at home, morning school run, asthma history..."
-                  value={preferences.notes || ""}
-                  onChange={(e) =>
-                    setPreferences((prev) => ({
-                      ...prev,
-                      notes: e.target.value,
-                    }))
-                  }
-                  className="w-full bg-white border border-forest-200 rounded px-3 py-1.5 text-forest-900 focus:outline-none focus:ring-1 focus:ring-forest-600"
-                />
-              </div>
             </div>
           )}
         </CardContent>

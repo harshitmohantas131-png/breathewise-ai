@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  convertUtcToIst,
   getDiurnalPeriod,
   aggregateDiurnalForecast,
   getTrustedRoutineContext,
   formatRoutineContextForPrompt,
+  IST_OFFSET_MS,
 } from "@/lib/ai/routine-context";
 import { openWeatherProvider } from "@/lib/aq/providers/openweather-provider";
 import { HourlyForecastItem, AirQualityReading } from "@/types/aqi";
@@ -13,36 +15,82 @@ describe("Routine Context & Telemetry Aggregation", () => {
     vi.restoreAllMocks();
   });
 
+  describe("convertUtcToIst", () => {
+    it("converts a UTC ISO string to IST (UTC+05:30) exactly once", () => {
+      // 00:00:00 UTC -> 05:30:00 IST
+      const istDate = convertUtcToIst("2026-11-20T00:00:00.000Z");
+      expect(istDate).not.toBeNull();
+      expect(istDate?.getUTCHours()).toBe(5);
+      expect(istDate?.getUTCMinutes()).toBe(30);
+    });
+
+    it("handles UNIX timestamp seconds and milliseconds", () => {
+      const epochSec = 1763596800; // specific second
+      const dateFromSec = convertUtcToIst(epochSec);
+      expect(dateFromSec).not.toBeNull();
+
+      const epochMs = epochSec * 1000;
+      const dateFromMs = convertUtcToIst(epochMs);
+      expect(dateFromMs).not.toBeNull();
+      expect(dateFromSec?.getTime()).toBe(dateFromMs?.getTime());
+    });
+
+    it("returns null for missing or malformed timestamps", () => {
+      expect(convertUtcToIst(null)).toBeNull();
+      expect(convertUtcToIst(undefined)).toBeNull();
+      expect(convertUtcToIst("")).toBeNull();
+      expect(convertUtcToIst("not-a-timestamp")).toBeNull();
+    });
+  });
+
   describe("getDiurnalPeriod", () => {
-    // In Delhi (77.2°E), IST offset is +5.5 hours
-    it("classifies local 08:30 as morning", () => {
-      // 03:00 UTC + 5.5 hours = 08:30 IST -> morning
-      const period = getDiurnalPeriod("2026-11-20T03:00:00.000Z", 77.209);
-      expect(period).toBe("morning");
+    it("classifies observations near period boundaries with exact IST precision", () => {
+      // 05:59:00 IST (00:29 UTC) -> Night
+      expect(getDiurnalPeriod("2026-11-20T00:29:00.000Z")).toBe("night");
+
+      // 06:00:00 IST (00:30 UTC) -> Morning boundary start
+      expect(getDiurnalPeriod("2026-11-20T00:30:00.000Z")).toBe("morning");
+
+      // 11:59:00 IST (06:29 UTC) -> Morning boundary end
+      expect(getDiurnalPeriod("2026-11-20T06:29:00.000Z")).toBe("morning");
+
+      // 12:00:00 IST (06:30 UTC) -> Afternoon boundary start
+      expect(getDiurnalPeriod("2026-11-20T06:30:00.000Z")).toBe("afternoon");
+
+      // 16:59:00 IST (11:29 UTC) -> Afternoon boundary end
+      expect(getDiurnalPeriod("2026-11-20T11:29:00.000Z")).toBe("afternoon");
+
+      // 17:00:00 IST (11:30 UTC) -> Evening boundary start
+      expect(getDiurnalPeriod("2026-11-20T11:30:00.000Z")).toBe("evening");
+
+      // 20:59:00 IST (15:29 UTC) -> Evening boundary end
+      expect(getDiurnalPeriod("2026-11-20T15:29:00.000Z")).toBe("evening");
+
+      // 21:00:00 IST (15:30 UTC) -> Night boundary start
+      expect(getDiurnalPeriod("2026-11-20T15:30:00.000Z")).toBe("night");
     });
 
-    it("classifies local 14:00 as afternoon", () => {
-      // 08:30 UTC + 5.5 hours = 14:00 IST -> afternoon
-      const period = getDiurnalPeriod("2026-11-20T08:30:00.000Z", 77.209);
-      expect(period).toBe("afternoon");
+    it("handles nighttime intervals crossing midnight cleanly", () => {
+      // 22:00 IST (16:30 UTC) -> Night (pre-midnight)
+      expect(getDiurnalPeriod("2026-11-20T16:30:00.000Z")).toBe("night");
+
+      // 23:59 IST (18:29 UTC) -> Night (pre-midnight)
+      expect(getDiurnalPeriod("2026-11-20T18:29:00.000Z")).toBe("night");
+
+      // 00:00 IST (18:30 UTC) -> Night (at midnight)
+      expect(getDiurnalPeriod("2026-11-20T18:30:00.000Z")).toBe("night");
+
+      // 03:30 IST (22:00 UTC) -> Night (post-midnight)
+      expect(getDiurnalPeriod("2026-11-20T22:00:00.000Z")).toBe("night");
+
+      // 05:00 IST (23:30 UTC) -> Night (post-midnight)
+      expect(getDiurnalPeriod("2026-11-20T23:30:00.000Z")).toBe("night");
     });
 
-    it("classifies local 18:30 as evening", () => {
-      // 13:00 UTC + 5.5 hours = 18:30 IST -> evening
-      const period = getDiurnalPeriod("2026-11-20T13:00:00.000Z", 77.209);
-      expect(period).toBe("evening");
-    });
-
-    it("classifies local 23:30 as night", () => {
-      // 18:00 UTC + 5.5 hours = 23:30 IST -> night
-      const period = getDiurnalPeriod("2026-11-20T18:00:00.000Z", 77.209);
-      expect(period).toBe("night");
-    });
-
-    it("classifies local 04:00 as night", () => {
-      // 22:30 UTC + 5.5 hours = 04:00 IST -> night
-      const period = getDiurnalPeriod("2026-11-20T22:30:00.000Z", 77.209);
-      expect(period).toBe("night");
+    it("returns null on missing or malformed timestamp string", () => {
+      expect(getDiurnalPeriod("malformed")).toBeNull();
+      expect(getDiurnalPeriod("")).toBeNull();
+      expect(getDiurnalPeriod(null as any)).toBeNull();
     });
   });
 
@@ -81,26 +129,85 @@ describe("Routine Context & Telemetry Aggregation", () => {
 
       expect(morningBin).toBeDefined();
       expect(morningBin?.forecastCount).toBeGreaterThan(0);
+      expect(morningBin?.isAvailable).toBe(true);
       expect(morningBin?.avgProviderIndex).toBeDefined();
       expect(morningBin?.maxPm25).toBeGreaterThan(0);
 
       expect(afternoonBin).toBeDefined();
-      expect(afternoonBin?.forecastCount).toBeGreaterThan(0);
+      expect(afternoonBin?.isAvailable).toBe(true);
 
       expect(eveningBin).toBeDefined();
-      expect(eveningBin?.forecastCount).toBeGreaterThan(0);
+      expect(eveningBin?.isAvailable).toBe(true);
 
       expect(nightBin).toBeDefined();
-      expect(nightBin?.forecastCount).toBeGreaterThan(0);
+      expect(nightBin?.isAvailable).toBe(true);
     });
 
-    it("handles empty items gracefully without crashing", () => {
+    it("aggregates pre-midnight and post-midnight night observations together", () => {
+      const nightItems: HourlyForecastItem[] = [
+        // 22:00 IST (16:30 UTC) - pre-midnight
+        {
+          timestamp: "2026-11-20T16:30:00.000Z",
+          aqi: 4,
+          category: "poor",
+          dominantPollutant: "pm25",
+          providerIndex: 4,
+          pollutants: { pm25: 140, pm10: 220, no2: 40, so2: 10, co: 800, o3: 20 },
+        },
+        // 02:00 IST (20:30 UTC) - post-midnight
+        {
+          timestamp: "2026-11-20T20:30:00.000Z",
+          aqi: 5,
+          category: "very-poor",
+          dominantPollutant: "pm25",
+          providerIndex: 5,
+          pollutants: { pm25: 180, pm10: 260, no2: 50, so2: 12, co: 900, o3: 15 },
+        },
+      ];
+
+      const bins = aggregateDiurnalForecast(nightItems);
+      const nightBin = bins.find((b) => b.period === "night");
+
+      expect(nightBin).toBeDefined();
+      expect(nightBin?.forecastCount).toBe(2);
+      expect(nightBin?.isAvailable).toBe(true);
+      expect(nightBin?.maxPm25).toBe(180);
+      expect(nightBin?.avgProviderIndex).toBe(4.5);
+    });
+
+    it("handles empty items gracefully and marks isAvailable false with no fabricated data", () => {
       const bins = aggregateDiurnalForecast([], 77.209);
       expect(bins).toHaveLength(4);
       bins.forEach((bin) => {
         expect(bin.forecastCount).toBe(0);
+        expect(bin.isAvailable).toBe(false);
         expect(bin.timestamps).toHaveLength(0);
-        expect(bin.summary).toContain("No specific hourly forecast observations");
+        expect(bin.maxPm25).toBeUndefined();
+        expect(bin.avgProviderIndex).toBeUndefined();
+        expect(bin.summary).toContain("No verified forecast observations available");
+      });
+    });
+
+    it("filters out observations with malformed or missing timestamps", () => {
+      const invalidItems: HourlyForecastItem[] = [
+        {
+          timestamp: "garbage-date",
+          aqi: 2,
+          category: "moderate",
+          dominantPollutant: "pm25",
+        },
+        {
+          timestamp: "",
+          aqi: 3,
+          category: "moderate",
+          dominantPollutant: "pm25",
+        },
+      ];
+
+      const bins = aggregateDiurnalForecast(invalidItems);
+      bins.forEach((b) => {
+        expect(b.forecastCount).toBe(0);
+        expect(b.isAvailable).toBe(false);
       });
     });
   });

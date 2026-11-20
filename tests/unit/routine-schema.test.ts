@@ -207,6 +207,42 @@ describe("Daily Routine Validation Schemas", () => {
       expect(check.violations).toHaveLength(0);
     });
 
+    it("does not reject legitimate measured environmental readings or concentrations", () => {
+      const routineWithGroundedTelemetry: DailyRoutineResponse = {
+        ...validDailyRoutine,
+        morning: {
+          ...validPeriodPlan,
+          airQualityContext:
+            "Observed PM2.5 of 115.5 µg/m³ and PM10 of 190.2 µg/m³ with CPCB sub-index 260.",
+          reasoning:
+            "Peak PM2.5 reached 140 µg/m³ near traffic corridor; OpenWeather index is 4/5.",
+        },
+      };
+
+      const check = validateNoUnsupportedNumericalClaims(
+        routineWithGroundedTelemetry
+      );
+      expect(check.valid).toBe(true);
+      expect(check.violations).toHaveLength(0);
+    });
+
+    it("does not confuse ordinary time labels, dates, or errand counts with emission claims", () => {
+      const routineWithTimeLabels: DailyRoutineResponse = {
+        ...validDailyRoutine,
+        date: "2026-11-20",
+        overallSummary:
+          "Diurnal cycle shows higher particulate concentration between 06:00 and 10:00 IST.",
+        sustainableAlternatives: [
+          "Combining 2 errands into 1 metro trip reduces total journeys.",
+          "Shift morning commute after 09:30 IST to avoid peak traffic accumulation.",
+        ],
+      };
+
+      const check = validateNoUnsupportedNumericalClaims(routineWithTimeLabels);
+      expect(check.valid).toBe(true);
+      expect(check.violations).toHaveLength(0);
+    });
+
     it("flags unsupported fabricated quantitative CO2 savings claims", () => {
       const routineWithFabricatedData: DailyRoutineResponse = {
         ...validDailyRoutine,
@@ -217,6 +253,24 @@ describe("Daily Routine Validation Schemas", () => {
 
       const check = validateNoUnsupportedNumericalClaims(
         routineWithFabricatedData
+      );
+      expect(check.valid).toBe(false);
+      expect(check.violations.length).toBeGreaterThan(0);
+      expect(check.violations[0]).toContain(
+        "Unsupported quantitative emission claim detected in sustainableAlternatives[0]"
+      );
+    });
+
+    it("flags unsupported quantitative grams/tons of carbon/PM2.5 claims", () => {
+      const routineWithCarbonGrams: DailyRoutineResponse = {
+        ...validDailyRoutine,
+        sustainableAlternatives: [
+          "Anti-idling avoids 500 grams of carbon per trip.",
+        ],
+      };
+
+      const check = validateNoUnsupportedNumericalClaims(
+        routineWithCarbonGrams
       );
       expect(check.valid).toBe(false);
       expect(check.violations.length).toBeGreaterThan(0);
@@ -241,10 +295,28 @@ describe("Daily Routine Validation Schemas", () => {
         "Unsupported percentage reduction claim detected in overallSummary"
       );
     });
+
+    it("flags arbitrary quantitative carbon reduction assertions", () => {
+      const routineWithArbitraryClaim: DailyRoutineResponse = {
+        ...validDailyRoutine,
+        sustainableAlternatives: [
+          "Public transit yields 12 kg of CO2 reduction today.",
+        ],
+      };
+
+      const check = validateNoUnsupportedNumericalClaims(
+        routineWithArbitraryClaim
+      );
+      expect(check.valid).toBe(false);
+      expect(check.violations.length).toBeGreaterThan(0);
+      expect(check.violations[0]).toContain(
+        "Unsupported quantitative carbon claim detected in sustainableAlternatives[0]"
+      );
+    });
   });
 
   describe("DailyRoutineRequestSchema", () => {
-    it("accepts valid location and preferences", () => {
+    it("accepts valid location and non-sensitive practical preferences", () => {
       const result = DailyRoutineRequestSchema.safeParse({
         location: {
           lat: 28.6139,
@@ -255,7 +327,6 @@ describe("Daily Routine Validation Schemas", () => {
           householdType: "family",
           commuteMode: "public_transport",
           outdoorActivityFrequency: "occasional",
-          notes: "Family with young children.",
         },
       });
       expect(result.success).toBe(true);
@@ -287,11 +358,16 @@ describe("Daily Routine Validation Schemas", () => {
       expect(result.success).toBe(false);
     });
 
-    it("rejects notes exceeding 200 characters", () => {
-      const result = DailyRoutinePreferencesSchema.safeParse({
-        notes: "A".repeat(201),
+    it("does not accept free-text health notes in preferences schema", () => {
+      const parsed = DailyRoutinePreferencesSchema.safeParse({
+        householdType: "family",
+        notes: "Sensitive health note",
       });
-      expect(result.success).toBe(false);
+      expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        // Zod strips unspecified keys or doesn't expose notes on typed output
+        expect((parsed.data as any).notes).toBeUndefined();
+      }
     });
   });
 });
