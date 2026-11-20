@@ -306,7 +306,43 @@ The Smart Daily Routine Planner (`/daily-routine` and `POST /api/daily-routine`)
 
 ---
 
-## 9. Quality Baseline & Verification Scripts
+## 9. Level 4: Indoor Air Quality & Protection Guide
+
+The Indoor Air Quality & Protection Guide (`/indoor-air` and `POST /api/indoor-air`) helps families and communities minimize indoor exposure to severe winter smog through practical room-by-room source control, deterministic ventilation guidance, and certified air purifier education.
+
+### 9.1 Key Architectural Capabilities
+- **Room-by-Room Protection Reference:** Covers all 5 designated living zones:
+  - **Living Room & Entryway:** Shoes-off policies, dual doormats, central purifier placement, window sealing.
+  - **Bedrooms (Rest & Recovery):** Clean sleeping sanctuary, nocturnal boundary-layer inversion isolation, quiet sleep-mode HEPA runtime, CO2 accumulation prevention.
+  - **Kitchen (Combustion & Cooking):** Immediate exhaust chimney ventilation venting to exterior, pot lids, isolating cooking aerosols (tadka/frying PM2.5 spikes often exceeding 500 µg/m³), prohibiting standard HEPA purifiers directly inside greasy kitchens.
+  - **Bathroom & Utility:** Moisture extraction to prevent fungal mold/mildew, exterior flue pipes for gas geysers to prevent fatal carbon monoxide poisoning.
+  - **Study & Children's Room:** Protecting vulnerable children (higher ventilation rates per body weight), child-lock controls, smooth mop-friendly flooring, zero-ozone filtration.
+- **Deterministic Ventilation Decision Engine (`src/lib/indoor/ventilation-engine.ts`):**
+  - Evaluates live outdoor telemetry and household ventilation setup into four distinct deterministic states:
+    1. `ventilate_when_appropriate`: Favorable outdoor air (PM2.5 <= 30 µg/m³, OpenWeather index <= 2, CPCB <= 100). Recommends natural cross-ventilation, especially during early afternoon (12:00–16:00 IST) when solar heating breaks shallow inversions.
+    2. `keep_windows_closed_during_high_pollution`: Elevated outdoor smog for homes with windows-only or standard exhaust fans. Keeps exterior windows latched to minimize smog infiltration.
+    3. `use_filtered_ventilation_if_available`: Elevated outdoor smog for homes equipped with mechanical ventilation (HVAC/TFA) or mixed systems. Instructs using certified filtration instead of open windows.
+    4. `insufficient_outdoor_data`: Conservative precautionary guidance when verified outdoor telemetry is unavailable.
+  - **Mandatory Indoor Buildup Warning:** Explicitly warns that closing windows traps indoor cooking fumes, moisture, and CO2, requiring active local exhaust fans when cooking or bathing even when windows are shut.
+- **Air Purifier Science & Safety Safeguards:**
+  - True HEPA certified to capture at least 99.97% of 0.3-micron particles. Clarifies that HEPA does NOT remove chemical gases or carbon monoxide.
+  - Clean Air Delivery Rate (CADR) and Air Changes per Hour (ACH) sizing (recommends 4–5 ACH for bedrooms/high-smog periods).
+  - Activated Carbon capabilities and limits (adsorbs VOCs and NO2, but saturates and cannot capture carbon monoxide or particulates).
+  - **Critical Ozone Generator Warning:** High-visibility safety warning prohibiting ozone generators and uncertified ionizers in residential spaces due to pulmonary toxicity.
+- **Anti-Hallucination & Anti-Injection Guardrails (`validateNoUnsupportedIndoorClaims`):**
+  - Rejects claims that houseplants meaningfully purify particulate matter or VOCs at residential air exchange rates.
+  - Rejects claims of 100% clean air or absolute pollutant removal.
+  - Rejects fabricated measured indoor AQI numbers without certified physical monitors.
+  - Prohibits recommending ozone generators.
+- **Privacy-Preserving Configuration:**
+  - Captures only non-sensitive practical housing parameters (home type, ventilation type, purifier count, primary concern, cooking/cleaning frequency).
+  - Zero health notes, medical conditions, or personal medical histories requested or stored.
+- **Authoritative Scientific Attributions:**
+  - Active, working reference citations to the World Health Organization (WHO), US Environmental Protection Agency (US EPA), and Central Pollution Control Board (CPCB).
+
+---
+
+## 10. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -315,7 +351,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 160 tests across 19 suites)
+# Unit & Integration Tests (Vitest - 209 tests across 24 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -324,7 +360,7 @@ npm run build
 
 ---
 
-## 10. Current Status & Next Steps
+## 11. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
@@ -332,5 +368,7 @@ npm run build
 - **Completed:** Level 2 (Google Gemini AI Assistant Integration, Structured JSON Contract, Grounded Telemetry Ingestion, In-Memory Rate Limiting, Conversational UI).
 - **Completed:** Level 2.1 (Targeted Audit & Hardening: prompt-injection neutralization, untrusted history defense, temporal/geographic grounding rules, double-layer request size enforcement, client IP validation, model compatibility).
 - **Completed:** Level 3 (Smart Daily Routine Planner: diurnal forecast binning, structured JSON contract, prompt injection defense, qualitative sustainable alternatives, rate limiting, responsive UI, 160 tests passing).
-- **Next Milestone:** Level 4 (Indoor Air Quality Specialist & Sustainable Impact Ledger - awaiting user approval).
+- **Completed:** Level 3.1 & 3.2 (Timezone Terminology & IST Diurnal Binning, Gemini 3.8 Flash Upgrade, 171 tests passing).
+- **Completed:** Level 4 (Indoor Air Quality & Protection Guide: deterministic ventilation decision engine, room-by-room source control for 5 living zones, air purifier technical guide, ozone hazard warnings, anti-hallucination rules, privacy-preserving preferences, Gemini 3.8 Flash personalized planner, responsive UI, 209 tests passing across 24 test suites).
+- **Next Milestone:** Level 5 (Sustainable Alternatives & Community Impact Ledger - awaiting user approval).
 

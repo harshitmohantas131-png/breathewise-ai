@@ -8,8 +8,8 @@ export default function IndoorAirPage() {
       <Sidebar />
       <div className="flex-1 p-6 md:p-8 space-y-6 max-w-7xl">
         <Header
-          title="Indoor Air & Purifier Scheduling"
-          description="Manage indoor air quality, optimize HEPA filtration runtime, and track ventilation windows."
+          title="Indoor Air Quality & Protection Guide"
+          description="Reduce indoor exposure to winter smog with room-by-room source control, deterministic ventilation advice, and HEPA optimization."
         />
         <IndoorAirShell />
       </div>

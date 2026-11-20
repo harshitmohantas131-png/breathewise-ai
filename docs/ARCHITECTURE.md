@@ -365,28 +365,62 @@ The Smart Daily Routine Planner (`/daily-routine` and `POST /api/daily-routine`)
 
 ---
 
-## 9. Testing Strategy
+## 9. Level 4: Indoor Air Quality & Protection Guide
+
+### 9.1 Overview & Scope
+The Indoor Air Quality module provides actionable, scientifically verified guidance for mitigating particulate and chemical exposure inside residential spaces during winter smog inversions.
+
+### 9.2 Room-by-Room Protection Reference (`src/lib/indoor/knowledge-base.ts`)
+Covers 5 core living zones:
+- `living_room`: Balcony sealing, dual entrance doormats, "shoes-off" policy, central HEPA airflow placement.
+- `bedroom`: Overnight nocturnal inversion isolation, continuous sleep-mode HEPA filtration, CO2 mitigation in sealed rooms.
+- `kitchen`: Mandatory local exterior exhaust before and after cooking, pot lids, closing interior doors to stop cooking smog from permeating living rooms, and prohibiting delicate HEPA filters inside greasy kitchen air.
+- `bathroom`: Moisture and mold mitigation via mechanical exhaust, flue-pipe requirements for gas geysers to prevent carbon monoxide poisoning.
+- `study_kids_room`: Prioritizing vulnerable children (higher ventilation rates per body weight), child-lock controls, smooth mop-friendly flooring, zero-ozone purifiers.
+
+### 9.3 Deterministic Ventilation Decision Engine (`src/lib/indoor/ventilation-engine.ts`)
+Maps verified outdoor telemetry and household ventilation types to 4 deterministic states:
+- `ventilate_when_appropriate`: Favorable outdoor air (PM2.5 <= 30 µg/m³). Recommends afternoon cross-ventilation.
+- `keep_windows_closed_during_high_pollution`: Elevated outdoor smog for natural ventilation households.
+- `use_filtered_ventilation_if_available`: Elevated outdoor smog for households with mechanical or mixed ventilation.
+- `insufficient_outdoor_data`: Safe educational guidance when telemetry is offline.
+- **Mandatory Indoor Buildup Warning:** Always cautions against sealing homes without operating kitchen/bathroom exhaust fans.
+
+### 9.4 Air Purifier Science & Anti-Hallucination Protections
+- True HEPA certified (captures 99.97% of 0.3 µm particles; no gas removal).
+- CADR and ACH sizing standards (4–5 ACH recommended for high pollution).
+- Activated carbon capabilities (VOCs/NO2 adsorption) and saturation limits (no CO removal).
+- Explicit critical health warning against residential ozone generators.
+- Schema validator (`validateNoUnsupportedIndoorClaims`) strictly rejects:
+  - Houseplant purification myths.
+  - Fabricated indoor AQI numbers without certified indoor monitors.
+  - 100% clean air or total pollutant removal promises.
+  - Ozone generator recommendations.
+
+---
+
+## 10. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
    - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, avoided carbon grams, routine scores).
    - Executed via Vitest with coverage reporting.
-   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, and client state.
+   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, indoor knowledge base, and client state.
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
-   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`).
+   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`).
    - Verifies rate limiting, payload-size limits, and error mappings.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
 ---
 
-## 10. Deployment Strategy
+## 11. Deployment Strategy
 
 - **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 160 passing tests)
+  - `npm run test` (Vitest unit and integration suites - 209 passing tests across 24 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 
