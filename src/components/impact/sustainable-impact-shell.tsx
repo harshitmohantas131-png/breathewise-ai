@@ -262,7 +262,7 @@ export function SustainableImpactShell() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Resin source reduction via US EPA WARM v15 (illustrative 18.5g bottle / 5.5g bag assumptions; excludes container blow-molding/extrusion).
+              Resin source reduction via US EPA WARM v15 (illustrative 18.5g bottle / 5.5g bag benchmarks; avoided raw-material acquisition & manufacturing, does not add landfill/combustion credits).
             </CardContent>
           </Card>
 
@@ -945,7 +945,7 @@ export function SustainableImpactShell() {
                         <strong>Source Provenance: </strong>
                         {calcWasteResult.isQualitativeOnly
                           ? "Qualitative ecological best practice (zero fabricated numerical factor)."
-                          : "US EPA Waste Reduction Model (WARM) v15 resin factor × illustrative item mass (excludes finished-product converting/blow-molding; US model baseline)."}
+                          : "US EPA Waste Reduction Model (WARM) v15 resin factor × illustrative item mass (avoided raw-material acquisition & manufacturing; conversion emissions not separately quantified; US model baseline)."}
                       </div>
                     </div>
                   ) : (

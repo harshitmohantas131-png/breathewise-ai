@@ -13,7 +13,7 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(FACTOR_SOURCES.CEA_2024.url).toBe("https://cea.nic.in/cdm-co2-baseline-view/");
 
     expect(FACTOR_SOURCES.CEA_2026).toBeDefined();
-    expect(FACTOR_SOURCES.CEA_2026.url).toBe("https://cea.nic.in/cdm-co2-baseline-view/");
+    expect(FACTOR_SOURCES.CEA_2026.url).toBe("https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234");
 
     expect(FACTOR_SOURCES.ARAI_TERI_2022).toBeDefined();
     expect(FACTOR_SOURCES.ARAI_TERI_2022.publisher).toContain("Automotive Research Association");
@@ -52,8 +52,24 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(gridFactor?.name).toContain("Generation-Weighted Average");
     expect(gridFactor?.tdLossesExcluded).toBe(true);
     expect(gridFactor?.assumptions.some((a) => a.includes("Transmission & Distribution (T&D) losses"))).toBe(true);
-    expect(gridFactor?.assumptions.some((a) => a.includes("NOT a fully loss-adjusted consumer-socket factor"))).toBe(true);
+    expect(gridFactor?.assumptions.some((a) => a.includes("NOT adjusted for T&D losses and is NOT a consumer-metered delivery factor"))).toBe(true);
     expect(gridFactor?.methodologyClassification).toContain("excludes T&D losses");
+  });
+
+  it("verifies CEA Version 22.0 reference values, OM/BM/CM distinctions, and net generation basis", () => {
+    const gridFactor = getEmissionFactor("GRID_INDIA_CEA");
+    expect(gridFactor).not.toBeNull();
+    expect(gridFactor?.value).toBe(0.675);
+    expect(gridFactor?.unit).toBe("kg CO2/kWh");
+    expect(gridFactor?.pollutantType).toBe("CO2");
+    expect(gridFactor?.financialYear).toBe("FY 2025-26");
+    expect(gridFactor?.assumptions.some((a) => a.includes("net electricity generation into the grid"))).toBe(true);
+    expect(gridFactor?.assumptions.some((a) => a.includes("Simple Operating Margin (OM = 0.963 tCO2/MWh)"))).toBe(true);
+    expect(gridFactor?.assumptions.some((a) => a.includes("Build Margin (BM = 0.446 tCO2/MWh)"))).toBe(true);
+    expect(gridFactor?.assumptions.some((a) => a.includes("Combined Margin (CM = 0.705 tCO2/MWh)"))).toBe(true);
+    expect(FACTOR_SOURCES.CEA_2026.notes).toContain("0.963");
+    expect(FACTOR_SOURCES.CEA_2026.notes).toContain("0.446");
+    expect(FACTOR_SOURCES.CEA_2026.notes).toContain("0.705");
   });
 
   it("verifies historical CEA scenarios are preserved as explicitly dated entries", () => {
@@ -119,16 +135,20 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(bottleFactor?.value).toBe(0.044);
     expect(bottleFactor?.unit).toBe("kg CO2e/item");
     expect(bottleFactor?.pollutantType).toBe("CO2e");
-    expect(bottleFactor?.accountingScope).toBe("lifecycle_cradle_to_grave");
+    expect(bottleFactor?.accountingScope).toBe("avoided_raw_material_and_manufacturing");
     expect(bottleFactor?.assumptions.some((a) => a.includes("WARM Version 15"))).toBe(true);
+    expect(bottleFactor?.assumptions.some((a) => a.includes("avoided raw-material acquisition and manufacturing"))).toBe(true);
+    expect(bottleFactor?.assumptions.some((a) => a.includes("NOT include avoided landfill or combustion"))).toBe(true);
     expect(bottleFactor?.assumptions.some((a) => a.includes("routine, persistent daily reuse"))).toBe(true);
 
     const bagFactor = getEmissionFactor("WASTE_PLASTIC_BAG_AVOIDED");
     expect(bagFactor?.value).toBe(0.009); // -1.42 MTCO2E/ton current mix HDPE
     expect(bagFactor?.unit).toBe("kg CO2e/item");
     expect(bagFactor?.pollutantType).toBe("CO2e");
-    expect(bagFactor?.accountingScope).toBe("lifecycle_cradle_to_grave");
+    expect(bagFactor?.accountingScope).toBe("avoided_raw_material_and_manufacturing");
     expect(bagFactor?.assumptions.some((a) => a.includes("WARM Version 15"))).toBe(true);
+    expect(bagFactor?.assumptions.some((a) => a.includes("avoided raw-material acquisition and manufacturing"))).toBe(true);
+    expect(bagFactor?.assumptions.some((a) => a.includes("NOT include avoided landfill or combustion"))).toBe(true);
     expect(bagFactor?.assumptions.some((a) => a.includes("consistently across their lifespan"))).toBe(true);
     expect(bagFactor?.assumptions.some((a) => a.includes("India-specific factor"))).toBe(true);
   });
@@ -141,10 +161,13 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(bottle?.itemMassGrams).toBe(18.5);
     expect(bottle?.itemMassProvenance).toBeDefined();
     expect(bottle?.itemMassProvenance?.isIllustrativeAssumption).toBe(true);
+    expect(bottle?.itemMassProvenance?.sourceTitle).toBeDefined();
+    expect(bottle?.itemMassProvenance?.publisher).toContain("Environmental Protection Agency");
+    expect(bottle?.itemMassProvenance?.url).toMatch(/^https?:\/\//);
     expect(bottle?.itemMassProvenance?.source).toContain("Beverage Marketing Corporation");
-    expect(bottle?.assumptions.some((a) => a.includes("Finished-Product Conversion Limitation"))).toBe(true);
-    expect(bottle?.assumptions.some((a) => a.includes("DO NOT include finished-product converting energy"))).toBe(true);
-    expect(bottle?.assumptions.some((a) => a.includes("illustrative assumption, not an official standard"))).toBe(true);
+    expect(bottle?.assumptions.some((a) => a.includes("Product Conversion Limitation"))).toBe(true);
+    expect(bottle?.assumptions.some((a) => a.includes("product-specific container conversion emissions"))).toBe(true);
+    expect(bottle?.assumptions.some((a) => a.includes("illustrative benchmark assumption"))).toBe(true);
   });
 
   it("verifies HDPE bag item-mass provenance, illustrative assumption label, and film extrusion limitation", () => {
@@ -155,9 +178,12 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(bag?.itemMassGrams).toBe(5.5);
     expect(bag?.itemMassProvenance).toBeDefined();
     expect(bag?.itemMassProvenance?.isIllustrativeAssumption).toBe(true);
-    expect(bag?.itemMassProvenance?.source).toContain("UNEP");
-    expect(bag?.assumptions.some((a) => a.includes("Finished-Product Conversion Limitation"))).toBe(true);
-    expect(bag?.assumptions.some((a) => a.includes("DO NOT include film blown-film extrusion"))).toBe(true);
+    expect(bag?.itemMassProvenance?.sourceTitle).toContain("Carrier Bags");
+    expect(bag?.itemMassProvenance?.publisher).toContain("Denmark");
+    expect(bag?.itemMassProvenance?.pageOrTable).toContain("Table 2.1");
+    expect(bag?.itemMassProvenance?.isDirectlyReportedInSource).toBe(true);
+    expect(bag?.assumptions.some((a) => a.includes("Product Conversion Limitation"))).toBe(true);
+    expect(bag?.assumptions.some((a) => a.includes("product-specific container conversion emissions"))).toBe(true);
     expect(bag?.assumptions.some((a) => a.includes("illustrative benchmark, not an official product standard"))).toBe(true);
   });
 

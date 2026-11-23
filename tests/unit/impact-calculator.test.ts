@@ -286,8 +286,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.factorsUsed[0].source.publisher).toContain("Environmental Protection Agency");
       expect(result.steps[0].formula).toContain("0.044 kg CO2e/bottle");
-      expect(result.steps[0].description).toContain("illustrative 18.5g bottle assumption");
-      expect(result.steps[0].description).toContain("excludes blow-molding");
+      expect(result.steps[0].description).toContain("illustrative 18.5g bottle");
+      expect(result.steps[0].description).toContain("avoided raw-material acquisition and manufacturing");
     });
 
     it("calculates avoided emissions for reusable shopping bags", () => {
@@ -300,8 +300,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.avoidedEmissionsKg).toBeCloseTo(0.135, 2);
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.steps[0].formula).toContain("0.009 kg CO2e/bag");
-      expect(result.steps[0].description).toContain("illustrative 5.5g bag assumption");
-      expect(result.steps[0].description).toContain("excludes film extrusion");
+      expect(result.steps[0].description).toContain("illustrative 5.5g bag");
+      expect(result.steps[0].description).toContain("avoided raw-material acquisition and manufacturing");
     });
 
     it("returns qualitative-only without fabricated numbers for residential composting", () => {

@@ -47,6 +47,7 @@ export type AccountingScope =
   | "operational_direct" // Scope 1 direct combustion (tailpipe/burners)
   | "operational_indirect_grid" // Scope 2 electricity consumption
   | "operational_total" // Operational Scope 1 + Scope 2 (Well-to-Wheel operational)
+  | "avoided_raw_material_and_manufacturing" // Scope 3 upstream (raw-material acquisition & manufacturing)
   | "lifecycle_cradle_to_grave"; // Full LCA (materials, manufacturing, use, end-of-life)
 
 export type FunctionalUnit =
@@ -84,11 +85,18 @@ export interface EmissionFactorEntry {
   finishedProductConversionExcluded?: boolean;
   itemMassGrams?: number;
   itemMassProvenance?: {
-    source: string;
+    sourceTitle: string;
+    publisher: string;
+    publicationDate: string;
+    pageOrTable: string;
+    url: string;
     productType: string;
-    date: string;
+    geographicContext: string;
+    isDirectlyReportedInSource: boolean;
     isIllustrativeAssumption: boolean;
     variationNotes: string;
+    source?: string;
+    date?: string;
   };
 }
 

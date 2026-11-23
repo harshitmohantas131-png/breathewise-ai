@@ -179,7 +179,9 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /eliminates?\s+all\s+(?:smog|pollution)/i,
   /stops?\s+air\s+pollution\s+in\s+your\s+city/i,
   /(?:walking|cycling|bicycling|bicycle)\s+(?:has|produces?|creates?)\s+zero\s+life-?cycle\s+emissions/i,
-  /operating\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?(?:0\.716|0\.675)/i,
+  /operating\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?(?:0\.716|0\.675|0\.912)/i,
+  /build\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?(?:0\.785)/i,
+  /combined\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?(?:0\.849)/i,
   /remote\s+work\s+(?:has|produces?|creates?|is)\s+(?:completely\s+|universally\s+)?zero\s+(?:total\s+)?emissions/i,
   /(?:requires?|needs?|must\s+be\s+used)\s+(?:>|more\s+than\s+)?(?:50|100)\s+(?:times|uses|reuses)\s+to\s+break\s+even/i,
   /(?:1\.68|1\.852)\s+(?:kg\s+co2e|mtco2e)/i,
@@ -187,6 +189,9 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /(?:0\.675|cea)(?:[\s\w-]*?)(?:includes?|accounts?\s+for)\s+(?:t&d|transmission\s+and\s+distribution)\s+losses/i,
   /(?:includes?|accounts?\s+for)\s+(?:bottle\s+blow\s+molding|finished\s+product\s+conversion|film\s+extrusion)/i,
   /(?:18\.5\s*g|5\.5\s*g)\s+is\s+(?:the\s+)?(?:standard|universal|certified)\s+(?:weight|mass)/i,
+  /(?:warm|source\s+reduction|plastic\s+factor).{0,35}(?:includes?|adds?|credits?)\s+(?:avoided\s+)?(?:landfill|combustion|incineration|end-of-life\s+credits?)/i,
+  /(?:warm|packaging|plastics?).{0,30}(?:represents?\s+)?cradle-to-grave\s+packaging\s+savings/i,
+  /(?:bottle|bag|plastic)\s+(?:factor|emissions?|savings?).{0,25}(?:includes?|accounts?\s+for)\s+(?:avoided\s+)?(?:landfill|combustion)\s+emissions/i,
 ];
 
 /**

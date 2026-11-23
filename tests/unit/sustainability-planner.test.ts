@@ -177,7 +177,7 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
     });
 
-    it("rejects plans claiming 0.716 or 0.675 is the operating margin factor", () => {
+    it("rejects plans claiming 0.716, 0.675, or 0.912 is the operating margin factor", () => {
       const badPlan: PersonalizedSustainabilityPlan = {
         ...validPlan,
         summary: "Electricity is calculated because the operating margin factor is 0.716 kg CO2/kWh.",
@@ -193,6 +193,47 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       };
       const check2 = validateNoUnsupportedEcoClaims(badPlan2);
       expect(check2.valid).toBe(false);
+
+      const badPlan3: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "CEA reports the operating margin factor is 0.912 kg CO2/kWh.",
+      };
+      const check3 = validateNoUnsupportedEcoClaims(badPlan3);
+      expect(check3.valid).toBe(false);
+    });
+
+    it("rejects plans asserting outdated CEA build margin (0.785) or combined margin (0.849)", () => {
+      const badPlanBM: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "CEA reports the build margin factor is 0.785 tCO2/MWh.",
+      };
+      expect(validateNoUnsupportedEcoClaims(badPlanBM).valid).toBe(false);
+
+      const badPlanCM: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "CEA reports the combined margin factor is 0.849 tCO2/MWh.",
+      };
+      expect(validateNoUnsupportedEcoClaims(badPlanCM).valid).toBe(false);
+    });
+
+    it("rejects plans claiming WARM source reduction includes landfill or combustion credits", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "WARM source reduction credits include avoided landfill and combustion emissions.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming packaging figures represent cradle-to-grave packaging savings", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "Packaging source reduction represents cradle-to-grave packaging savings across product life.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
     });
 
     it("rejects plans claiming remote work produces universally zero emissions", () => {
