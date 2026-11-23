@@ -2,10 +2,20 @@ import { describe, it, expect } from "vitest";
 import {
   calculateAvoidedEmissions,
   calculateRoutineScore,
-} from "@/lib/calculations/impact-calculator";
+  calculateTransportationImpact,
+  calculateElectricityImpact,
+  calculateWasteImpact,
+  calculateTotalActionImpact,
+  formatEmissionsDisplay,
+  roundPrecision,
+  isSafeNonNegativeNumber,
+} from "@/lib/impact/impact-calculator";
 
-describe("Impact Calculator", () => {
-  describe("calculateAvoidedEmissions", () => {
+describe("Sustainable Impact Deterministic Calculation Engine", () => {
+  // ==========================================================================
+  // Legacy Level 0 Compatibility Tests
+  // ==========================================================================
+  describe("Legacy calculateAvoidedEmissions", () => {
     it("returns 0 grams for zero or negative distance", () => {
       expect(calculateAvoidedEmissions(0, "metro")).toBe(0);
       expect(calculateAvoidedEmissions(-10, "active")).toBe(0);
@@ -27,7 +37,7 @@ describe("Impact Calculator", () => {
     });
   });
 
-  describe("calculateRoutineScore", () => {
+  describe("Legacy calculateRoutineScore", () => {
     it("calculates baseline score with bonus for sustainable transit", () => {
       const score = calculateRoutineScore({
         outdoorExposureHours: 1,
@@ -45,9 +55,273 @@ describe("Impact Calculator", () => {
         sustainableCommute: false,
         indoorPurifierUsed: false,
       });
-      // 100 - (4 * 15 = 50 max penalty) = 50
       expect(highExposureScore).toBeLessThan(60);
     });
   });
-});
 
+  // ==========================================================================
+  // Level 5: Numerical Utilities & Validation Tests
+  // ==========================================================================
+  describe("Numerical Utilities", () => {
+    it("correctly identifies safe non-negative finite numbers", () => {
+      expect(isSafeNonNegativeNumber(0)).toBe(true);
+      expect(isSafeNonNegativeNumber(15.5)).toBe(true);
+      expect(isSafeNonNegativeNumber(-1)).toBe(false);
+      expect(isSafeNonNegativeNumber(NaN)).toBe(false);
+      expect(isSafeNonNegativeNumber(Infinity)).toBe(false);
+      expect(isSafeNonNegativeNumber("15")).toBe(false);
+    });
+
+    it("rounds numbers to specified precision without floating-point artifacts", () => {
+      expect(roundPrecision(1.23456, 2)).toBe(1.23);
+      expect(roundPrecision(1.23556, 2)).toBe(1.24);
+      expect(roundPrecision(NaN)).toBe(0);
+      expect(roundPrecision(Infinity)).toBe(0);
+    });
+
+    it("formats emission displays clearly with appropriate units", () => {
+      expect(formatEmissionsDisplay(0, "CO2e")).toBe("0.00 kg CO2e");
+      expect(formatEmissionsDisplay(0.0005, "CO2e")).toBe("< 1 g CO2e");
+      expect(formatEmissionsDisplay(0.45, "CO2")).toBe("450 g CO2");
+      expect(formatEmissionsDisplay(2.345, "CO2e")).toBe("2.35 kg CO2e");
+    });
+  });
+
+  // ==========================================================================
+  // Level 5: Transportation Engine Tests
+  // ==========================================================================
+  describe("calculateTransportationImpact", () => {
+    it("calculates avoided emissions for daily metro transit vs petrol car", () => {
+      // 15 km * 5 trips = 75 km total
+      // Baseline (petrol car): 75 km * 0.142 kg CO2/km = 10.65 kg CO2
+      // Alternative (metro): 75 km * 0.019 kg CO2e/km = 1.425 kg CO2e
+      // Avoided: 10.65 - 1.425 = 9.225 kg CO2e
+      const result = calculateTransportationImpact({
+        distanceKm: 15,
+        tripsPerWeek: 5,
+        weeks: 1,
+        baselineMode: "petrol_car",
+        alternativeMode: "metro_transit",
+      });
+
+      expect(result.category).toBe("transportation");
+      expect(result.baselineEmissionsKg).toBeCloseTo(10.65, 2);
+      expect(result.alternativeEmissionsKg).toBeCloseTo(1.425, 2);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(9.225, 2);
+      expect(result.pollutantType).toBe("CO2e");
+      expect(result.isQualitativeOnly).toBe(false);
+      expect(result.steps.length).toBe(4);
+      expect(result.factorsUsed.length).toBe(2);
+      expect(result.assumptions.length).toBeGreaterThan(0);
+    });
+
+    it("calculates avoided emissions for active mobility (walking/cycling)", () => {
+      // 3 km * 4 trips = 12 km
+      // Baseline: 12 km * 0.142 = 1.704 kg CO2
+      // Alternative: 12 km * 0.000 = 0.000 kg CO2
+      // Avoided: 1.704 kg CO2
+      const result = calculateTransportationImpact({
+        distanceKm: 3,
+        tripsPerWeek: 4,
+        weeks: 1,
+        baselineMode: "petrol_car",
+        alternativeMode: "active_mobility",
+      });
+
+      expect(result.avoidedEmissionsKg).toBeCloseTo(1.704, 2);
+      expect(result.alternativeEmissionsKg).toBe(0);
+    });
+
+    it("calculates carpooling avoided emissions", () => {
+      // Carpool factor: 0.071 kg CO2/p-km
+      const result = calculateTransportationImpact({
+        distanceKm: 20,
+        tripsPerWeek: 5,
+        weeks: 1,
+        baselineMode: "petrol_car",
+        alternativeMode: "carpool_2p",
+      });
+
+      // 100 km * (0.142 - 0.071) = 7.1 kg
+      expect(result.avoidedEmissionsKg).toBeCloseTo(7.1, 1);
+    });
+
+    it("rejects negative distance with informative error", () => {
+      expect(() =>
+        calculateTransportationImpact({
+          distanceKm: -5,
+          tripsPerWeek: 2,
+          baselineMode: "petrol_car",
+          alternativeMode: "metro_transit",
+        })
+      ).toThrowError(/Invalid distance/);
+    });
+
+    it("rejects NaN or non-finite inputs", () => {
+      expect(() =>
+        calculateTransportationImpact({
+          distanceKm: NaN,
+          tripsPerWeek: 5,
+          baselineMode: "petrol_car",
+          alternativeMode: "metro_transit",
+        })
+      ).toThrowError(/Invalid distance/);
+
+      expect(() =>
+        calculateTransportationImpact({
+          distanceKm: 10,
+          tripsPerWeek: Infinity,
+          baselineMode: "petrol_car",
+          alternativeMode: "metro_transit",
+        })
+      ).toThrowError(/Invalid trips/);
+    });
+
+    it("rejects unsupported mode selection", () => {
+      expect(() =>
+        calculateTransportationImpact({
+          distanceKm: 10,
+          tripsPerWeek: 5,
+          baselineMode: "unsupported_mode" as any,
+          alternativeMode: "metro_transit",
+        })
+      ).toThrowError(/Unsupported transit mode selection/);
+    });
+  });
+
+  // ==========================================================================
+  // Level 5: Household Electricity Engine Tests
+  // ==========================================================================
+  describe("calculateElectricityImpact", () => {
+    it("calculates avoided emissions using official CEA India grid factor (0.716 kg CO2/kWh)", () => {
+      // 45 kWh saved * 0.716 = 32.22 kg CO2e
+      const result = calculateElectricityImpact({
+        electricitySavedKwh: 45,
+        periodDays: 30,
+      });
+
+      expect(result.category).toBe("household_energy");
+      expect(result.avoidedEmissionsKg).toBeCloseTo(32.22, 2);
+      expect(result.pollutantType).toBe("CO2e");
+      expect(result.isQualitativeOnly).toBe(false);
+      expect(result.factorsUsed[0].id).toBe("GRID_INDIA_CEA");
+      expect(result.factorsUsed[0].source.publisher).toContain(
+        "Central Electricity Authority"
+      );
+    });
+
+    it("rejects negative electricity consumption with informative error", () => {
+      expect(() =>
+        calculateElectricityImpact({
+          electricitySavedKwh: -15,
+        })
+      ).toThrowError(/Invalid electricity/);
+    });
+
+    it("rejects unknown grid factor IDs", () => {
+      expect(() =>
+        calculateElectricityImpact({
+          electricitySavedKwh: 50,
+          gridFactorId: "NON_EXISTENT_FACTOR",
+        })
+      ).toThrowError(/Grid emission factor 'NON_EXISTENT_FACTOR' is not recognized/);
+    });
+  });
+
+  // ==========================================================================
+  // Level 5: Waste Engine Tests
+  // ==========================================================================
+  describe("calculateWasteImpact", () => {
+    it("calculates packaging emissions avoided for reusable water bottles using US EPA WARM factor", () => {
+      // 20 bottles * 0.0828 kg CO2e/bottle = 1.656 kg CO2e
+      const result = calculateWasteImpact({
+        itemType: "reusable_water_bottle",
+        countAvoided: 20,
+      });
+
+      expect(result.category).toBe("waste_reduction");
+      expect(result.avoidedEmissionsKg).toBeCloseTo(1.656, 3);
+      expect(result.isQualitativeOnly).toBe(false);
+      expect(result.factorsUsed[0].source.publisher).toContain("Environmental Protection Agency");
+    });
+
+    it("calculates avoided emissions for reusable shopping bags", () => {
+      // 15 bags * 0.0158 kg CO2e/bag = 0.237 kg CO2e
+      const result = calculateWasteImpact({
+        itemType: "reusable_shopping_bag",
+        countAvoided: 15,
+      });
+
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.237, 3);
+      expect(result.isQualitativeOnly).toBe(false);
+    });
+
+    it("returns qualitative-only without fabricated numbers for residential composting", () => {
+      const result = calculateWasteImpact({
+        itemType: "composting_organic",
+        countAvoided: 30,
+      });
+
+      expect(result.category).toBe("waste_reduction");
+      expect(result.isQualitativeOnly).toBe(true);
+      expect(result.avoidedEmissionsKg).toBe(0);
+      expect(result.displayAvoided).toBe("Qualitative Benefit");
+      expect(result.assumptions[0]).toContain("No universal residential methane capture factor");
+    });
+
+    it("rejects negative counts with informative error", () => {
+      expect(() =>
+        calculateWasteImpact({
+          itemType: "reusable_water_bottle",
+          countAvoided: -5,
+        })
+      ).toThrowError(/Invalid count/);
+    });
+  });
+
+  // ==========================================================================
+  // Level 5: Total Aggregate Impact Engine Tests
+  // ==========================================================================
+  describe("calculateTotalActionImpact", () => {
+    it("aggregates avoided emissions across transport, electricity, and waste", () => {
+      const total = calculateTotalActionImpact({
+        selectedActionIds: ["transit_metro_commute", "energy_ac_temperature_setpoint"],
+        customTransportation: {
+          distanceKm: 15,
+          tripsPerWeek: 5,
+          weeks: 1,
+          baselineMode: "petrol_car",
+          alternativeMode: "metro_transit",
+        },
+        customElectricity: {
+          electricitySavedKwh: 45,
+          periodDays: 30,
+        },
+        customWaste: {
+          itemType: "reusable_water_bottle",
+          countAvoided: 20,
+        },
+      });
+
+      // Transport: 9.225 + Electricity: 32.22 + Waste: 1.656 = 43.101 kg
+      expect(total.totalAvoidedKgCO2e).toBeCloseTo(43.1, 1);
+      expect(total.transportationKgCO2e).toBeCloseTo(9.23, 1);
+      expect(total.electricityKgCO2e).toBeCloseTo(32.22, 1);
+      expect(total.wasteKgCO2e).toBeCloseTo(1.66, 1);
+      expect(total.actionsCalculatedCount).toBe(3);
+      expect(total.provenanceTrail.length).toBeGreaterThan(0);
+    });
+
+    it("handles empty or zero actions gracefully without throwing", () => {
+      const emptyTotal = calculateTotalActionImpact({
+        selectedActionIds: [],
+      });
+
+      expect(emptyTotal.totalAvoidedKgCO2e).toBe(0);
+      expect(emptyTotal.actionsCalculatedCount).toBe(0);
+      expect(emptyTotal.qualitativeActionsCount).toBe(0);
+      expect(emptyTotal.individualResults).toEqual([]);
+      expect(emptyTotal.provenanceTrail.length).toBeGreaterThan(0);
+    });
+  });
+});

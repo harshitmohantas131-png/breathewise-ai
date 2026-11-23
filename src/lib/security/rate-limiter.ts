@@ -179,3 +179,9 @@ export const indoorAirRateLimiter = new InMemoryRateLimiter({
   maxRequests: 15,
   windowMs: 60_000,
 });
+
+// Dedicated singleton instance for sustainable impact analyzer: 15 requests per 60 seconds per IP
+export const impactRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 15,
+  windowMs: 60_000,
+});

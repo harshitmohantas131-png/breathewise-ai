@@ -1,0 +1,234 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import {
+  generatePersonalizedSustainabilityPlan,
+  generateDeterministicFallbackPlan,
+} from "@/lib/ai/sustainability-planner";
+import {
+  parseAndValidateSustainabilityPlanJson,
+  validateNoUnsupportedEcoClaims,
+} from "@/lib/validation/impact-schema";
+import { resetCachedClient } from "@/lib/ai/gemini-client";
+import {
+  PersonalizedSustainabilityPlan,
+  TotalImpactCalculationResult,
+} from "@/types/sustainable-impact";
+
+const mockGenerateContent = vi.fn();
+
+vi.mock("@google/genai", () => {
+  return {
+    GoogleGenAI: vi.fn().mockImplementation(() => ({
+      models: {
+        generateContent: mockGenerateContent,
+      },
+    })),
+    Type: {
+      OBJECT: "OBJECT",
+      STRING: "STRING",
+      NUMBER: "NUMBER",
+      INTEGER: "INTEGER",
+      BOOLEAN: "BOOLEAN",
+      ARRAY: "ARRAY",
+    },
+  };
+});
+
+describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
+  const originalEnv = process.env;
+
+  const sampleImpact: TotalImpactCalculationResult = {
+    totalAvoidedKgCO2e: 43.1,
+    transportationKgCO2e: 9.23,
+    electricityKgCO2e: 32.22,
+    wasteKgCO2e: 1.66,
+    actionsCalculatedCount: 3,
+    qualitativeActionsCount: 1,
+    individualResults: [],
+    provenanceTrail: [],
+    methodologyNotes: [],
+  };
+
+  const validPlan: PersonalizedSustainabilityPlan = {
+    summary:
+      "Adopting public transit commutes and raising your air conditioner thermostat saves significant greenhouse gas emissions.",
+    recommendations: [
+      {
+        actionId: "transit_metro_commute",
+        title: "Switch Daily Commute to Electric Metro Rail",
+        category: "transportation",
+        effort: "medium",
+        practicalGuidance: "Take the metro on weekdays to avoid solo car traffic.",
+        environmentalBenefit: "Electric metro rail emits ~19 g CO2e per passenger-km.",
+        isCalculated: true,
+        estimatedAvoidedKgCO2e: 9.23,
+      },
+    ],
+    quickWins: [
+      "Set room air conditioner to 24°C with ceiling fan circulation.",
+    ],
+    longTermHabits: [
+      "Switch primary office commute to electric metro rail.",
+    ],
+    distinctionNote:
+      "Important distinction: Avoiding carbon emissions mitigates global greenhouse gas accumulation over time, but individual daily actions do not immediately or directly alter local ambient particulate concentrations (PM2.5/PM10) or citywide AQI.",
+    limitations: [
+      "Calculations represent theoretical life-cycle greenhouse gas reductions.",
+    ],
+    generatedAt: new Date().toISOString(),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetCachedClient();
+    process.env = { ...originalEnv, GEMINI_API_KEY: "test-gemini-key" };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    resetCachedClient();
+  });
+
+  // ==========================================================================
+  // 1. Zod & Anti-Hallucination Validation Tests
+  // ==========================================================================
+  describe("parseAndValidateSustainabilityPlanJson", () => {
+    it("successfully validates a compliant sustainability plan JSON", () => {
+      const raw = JSON.stringify(validPlan);
+      const result = parseAndValidateSustainabilityPlanJson(raw);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.recommendations.length).toBe(1);
+        expect(result.data.recommendations[0].actionId).toBe("transit_metro_commute");
+      }
+    });
+
+    it("strips markdown code blocks before validating", () => {
+      const raw = `\`\`\`json\n${JSON.stringify(validPlan)}\n\`\`\``;
+      const result = parseAndValidateSustainabilityPlanJson(raw);
+      expect(result.success).toBe(true);
+    });
+
+    it("rejects malformed JSON", () => {
+      const result = parseAndValidateSustainabilityPlanJson("invalid json {");
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toContain("Malformed JSON");
+      }
+    });
+
+    it("rejects plans missing required distinctionNote or summary", () => {
+      const invalid = { ...validPlan, summary: "too short" };
+      const result = parseAndValidateSustainabilityPlanJson(JSON.stringify(invalid));
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error).toContain("Schema validation failed");
+      }
+    });
+  });
+
+  describe("validateNoUnsupportedEcoClaims", () => {
+    it("rejects plans claiming that individual actions will directly reduce citywide AQI", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "Taking the metro will reduce Delhi AQI by 15 points this week.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(
+        true
+      );
+    });
+
+    it("rejects plans promising guaranteed clean air or zero pollution", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        quickWins: ["This step guarantees complete safety from smog."],
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+    });
+
+    it("rejects plans failing to explain the distinction between carbon and ambient AQI", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        distinctionNote: "General environmental note focusing exclusively on lifestyle efficiency and tree planting.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("distinctionNote fails"))).toBe(true);
+    });
+  });
+
+  // ==========================================================================
+  // 2. Gemini Client & Fallback Tests
+  // ==========================================================================
+  describe("generatePersonalizedSustainabilityPlan", () => {
+    it("calls Gemini with structured schema and returns validated plan", async () => {
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify(validPlan),
+      });
+
+      const res = await generatePersonalizedSustainabilityPlan({
+        selectedActionIds: ["transit_metro_commute"],
+        deterministicImpact: sampleImpact,
+      });
+
+      expect(res.isAiGenerated).toBe(true);
+      expect(res.plan.recommendations[0].title).toBe(
+        "Switch Daily Commute to Electric Metro Rail"
+      );
+      expect(mockGenerateContent).toHaveBeenCalledTimes(1);
+    });
+
+    it("falls back gracefully to deterministic plan when Gemini API key is missing", async () => {
+      delete process.env.GEMINI_API_KEY;
+
+      const res = await generatePersonalizedSustainabilityPlan({
+        selectedActionIds: ["transit_metro_commute"],
+        deterministicImpact: sampleImpact,
+      });
+
+      expect(res.isAiGenerated).toBe(false);
+      expect(res.plan).toBeDefined();
+      expect(res.plan.distinctionNote).toContain("Important distinction");
+      expect(mockGenerateContent).not.toHaveBeenCalled();
+    });
+
+    it("falls back to deterministic plan when Gemini returns text violating anti-claim guard", async () => {
+      const hallucinatedPlan = {
+        ...validPlan,
+        summary: "Your actions will reduce citywide AQI by 25 points tomorrow.",
+      };
+
+      mockGenerateContent.mockResolvedValueOnce({
+        text: JSON.stringify(hallucinatedPlan),
+      });
+
+      const res = await generatePersonalizedSustainabilityPlan({
+        selectedActionIds: ["transit_metro_commute"],
+        deterministicImpact: sampleImpact,
+      });
+
+      expect(res.isAiGenerated).toBe(false);
+      expect(res.plan.distinctionNote).toContain("Important distinction");
+    });
+  });
+
+  describe("generateDeterministicFallbackPlan", () => {
+    it("generates complete plan with recommendations, quick wins, and boundaries", () => {
+      const plan = generateDeterministicFallbackPlan({
+        selectedActionIds: ["transit_metro_commute", "energy_ac_temperature_setpoint"],
+        deterministicImpact: sampleImpact,
+      });
+
+      expect(plan.summary).toContain("43.10 kg CO2e");
+      expect(plan.quickWins.length).toBeGreaterThanOrEqual(2);
+      expect(plan.longTermHabits.length).toBeGreaterThanOrEqual(2);
+      expect(plan.distinctionNote).toContain("Important distinction");
+      expect(plan.limitations.length).toBeGreaterThan(0);
+    });
+  });
+});

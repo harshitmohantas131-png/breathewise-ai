@@ -349,7 +349,51 @@ The Indoor Air Quality & Protection Guide (`/indoor-air` and `POST /api/indoor-a
 
 ---
 
-## 10. Quality Baseline & Verification Scripts
+## 10. Level 5: Sustainable Impact Analyzer
+
+The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainable-impact`) provides transparent, empirical greenhouse gas calculation models and GenAI-powered personalized eco-planning across Transportation, Household Energy, Waste Reduction, and Daily Lifestyle.
+
+### 10.1 Key Architectural Capabilities
+- **Deterministic Calculation Engine (`src/lib/impact/impact-calculator.ts`):**
+  - **Avoided Emissions Formula:** $\text{Avoided Emissions} = \text{Baseline Emissions} - \text{Alternative Emissions}$.
+  - **Household Electricity:** $\text{Avoided Emissions (kg CO}_2\text{e)} = \text{Electricity Saved (kWh)} \times \text{Grid Emission Factor (kg CO}_2\text{e/kWh)}$.
+  - **Commute Transit:** $\text{Avoided Emissions} = \text{Distance} \times (\text{Baseline Factor} - \text{Alternative Factor})$.
+  - Strict input validation rejecting NaN, Infinity, negative distances, negative frequencies, and negative kWh.
+  - Distinguishes direct tailpipe/grid $\text{CO}_2$ from life-cycle greenhouse gas equivalent ($\text{CO}_2\text{e}$).
+  - Appropriate rounding and display formatting (`formatEmissionsDisplay`) avoiding false precision.
+- **Verified Institutional Emission Factor Registry (`src/lib/impact/factor-registry.ts`):**
+  - **Central Electricity Authority (CEA):** India unified national grid operating margin factor of $0.716\,\text{kg CO}_2/\text{kWh}$ (Baseline Database for Indian Power Sector v20.0, 2024).
+  - **Automotive Research Association of India (ARAI) & TERI:** BS-VI compact petrol car ($0.142\,\text{kg CO}_2/\text{km}$), diesel car ($0.138\,\text{kg CO}_2/\text{km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{km}$), electric 2-wheeler ($0.025\,\text{kg CO}_2\text{e/km}$), electric car ($0.093\,\text{kg CO}_2\text{e/km}$), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$).
+  - **Delhi Metro Rail Corporation (DMRC) & TERI:** Electrified rapid transit ($0.019\,\text{kg CO}_2\text{e/passenger-km}$).
+  - **Delhi Transport Corporation (DTC) & TERI:** Municipal bus CNG/electric blend ($0.045\,\text{kg CO}_2\text{e/passenger-km}$).
+  - **Bureau of Energy Efficiency (BEE):** AC setpoint rule-of-thumb (~6% compressor energy savings per 1°C increase from 20°C to 24°C) and UJALA LED lighting retrofit ($51\,\text{W}$ savings per fixture).
+  - **US EPA WARM v15 & UNEP:** Single-use 500ml PET bottle avoided ($0.0828\,\text{kg CO}_2\text{e/bottle}$) and thin HDPE carrier bag avoided ($0.0158\,\text{kg CO}_2\text{e/bag}$).
+  - **Zero Fabricated Numbers for Unverified Categories:** Decentralized kitchen composting and general waste diversion are strictly marked `isQualitativeOnly: true` with zero fabricated numerical carbon metrics.
+- **Sustainable Action Library (`src/lib/impact/action-library.ts`):**
+  - 15 practical eco-actions across 4 categories (Transportation, Energy, Waste, Lifestyle).
+  - Complete with unique IDs, effort badges (low/medium/high), practical steps, environmental rationale, key assumptions, and direct source hyperlinks.
+- **Gemini Sustainability Planner (`src/lib/ai/sustainability-planner.ts`):**
+  - Powered by `gemini-3.8-flash` via `@google/genai` SDK with OpenAPI schema typing and server-only boundary (`import "server-only"`).
+  - Anti-hallucination guard (`validateNoUnsupportedEcoClaims`): strictly rejects claims that personal action directly alters citywide ambient AQI or PM2.5 concentrations, and prohibits promises of guaranteed pollution elimination.
+  - Mandatory atmospheric distinction: affirmatively clarifies that carbon mitigation mitigates cumulative global greenhouse gas emissions over time, but does not immediately alter instantaneous local particulate concentrations.
+  - Deterministic fallback: provides 100% full feature availability even when Gemini API key is missing or calls time out.
+- **Server-Side API Security (`POST /api/sustainable-impact`):**
+  - Server recalculates all metrics from raw inputs and the verified factor registry; client-supplied carbon calculations are never trusted.
+  - Enforces 32 KB payload limit (returns 413 `PAYLOAD_TOO_LARGE`).
+  - Dedicated rate limiter (15 requests/minute per client IP) using `extractClientIp` (returns 429 `RATE_LIMITED` with `Retry-After`).
+  - Strict Zod validation (`SustainableImpactRequestSchema`).
+  - Response headers: `Cache-Control: no-store, no-cache, must-revalidate`.
+- **Interactive UI (`/sustainable-impact`):**
+  - **Impact Overview:** Total avoided emissions, category breakdown, honest empty state when 0 actions logged, methodology disclosure.
+  - **Action Explorer:** Category filter tabs, keyword search, effort badges, expandable practical implementation steps, toggle selection.
+  - **Comparison Calculator:** Dynamic commute, energy, and packaging comparison calculator displaying step-by-step arithmetic and source citations.
+  - **Personalized Plan:** Gemini AI recommendations with quick wins, long-term habits, and distinction disclosures.
+  - **Progress Tracking:** Personal self-tracking habit checklist with accessible progress bar and non-certified ledger notice.
+  - **Dashboard Integration:** Summary card on main dashboard displaying active tracked actions and direct link to `/sustainable-impact`.
+
+---
+
+## 11. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -358,7 +402,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 235 tests across 25 suites)
+# Unit & Integration Tests (Vitest - 289 tests across 30 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -367,7 +411,7 @@ npm run build
 
 ---
 
-## 11. Current Status & Next Steps
+## 12. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
@@ -377,6 +421,8 @@ npm run build
 - **Completed:** Level 3 (Smart Daily Routine Planner: diurnal forecast binning, structured JSON contract, prompt injection defense, qualitative sustainable alternatives, rate limiting, responsive UI, 160 tests passing).
 - **Completed:** Level 3.1 & 3.2 (Timezone Terminology & IST Diurnal Binning, Gemini 3.8 Flash Upgrade, 171 tests passing).
 - **Completed:** Level 4 (Indoor Air Quality & Protection Guide: deterministic ventilation decision engine, room-by-room source control for 5 living zones, air purifier technical guide, ozone hazard warnings, anti-hallucination rules, privacy-preserving preferences, Gemini 3.8 Flash personalized planner, responsive UI, 209 tests passing across 24 test suites).
-- **Completed:** Level 4.1 (Scientific Accuracy & Safety Audit: cooking PM2.5 reframing, HEPA vs gas limits, CADR/ACH unit formulas, fan-speed realities, CO safety & certified alarms, unvented geyser exhaust warnings, stale telemetry detection, scale separation, anti-indefinite sealing, 235 tests passing across 25 suites).
-- **Next Milestone:** Level 5 (Sustainable Alternatives & Community Impact Ledger - awaiting user approval).
+- **Completed:** Level 4.1 & 4.1.1 (Scientific Accuracy & Combustion Safety: cooking PM2.5 reframing, HEPA vs gas limits, CADR/ACH unit formulas, fan-speed realities, CO safety & certified alarms, appliance distinctions for flued geysers vs stoves vs unvented heaters, 238 tests passing across 25 suites).
+- **Completed:** Level 5 (Sustainable Impact Analyzer: deterministic calculation engine, CEA/ARAI/BEE/EPA factor registry, 15-action library, comparison calculator, Gemini 3.8 Flash personalized planner, anti-hallucination guards, 32KB limit, 15 req/min rate limiter, 289 tests passing across 30 suites).
+- **Status:** Level 5 Complete. Awaiting implementation review and approval. Do not begin Level 6.
+
 

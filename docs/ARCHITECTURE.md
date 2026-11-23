@@ -408,28 +408,79 @@ Maps verified outdoor telemetry and household ventilation types to 4 determinist
 
 ---
 
-## 10. Testing Strategy
+## 10. Level 5: Sustainable Impact Analyzer Architecture
+
+The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainable-impact`) provides transparent, empirical greenhouse gas calculation models and GenAI-powered personalized eco-planning across Transportation, Household Energy, Waste Reduction, and Daily Lifestyle.
+
+### 10.1 Deterministic Calculation Engine (`src/lib/impact/impact-calculator.ts`)
+- **Mathematical Formulations:**
+  - $\text{Avoided Emissions} = \text{Baseline Emissions} - \text{Alternative Emissions}$
+  - Commute: $\text{Avoided Emissions} = \text{Distance (km)} \times (\text{Baseline Factor} - \text{Alternative Factor})$
+  - Household Electricity: $\text{Avoided Emissions (kg CO}_2\text{e)} = \text{Electricity Saved (kWh)} \times \text{Grid Factor (kg CO}_2\text{e/kWh)}$
+  - Packaging Waste: $\text{Avoided Emissions} = \text{Items Avoided} \times \text{LCA Factor (kg CO}_2\text{e/item)}$
+- **Rigorous Numerical Integrity:**
+  - Strict validation: rejects NaN, Infinity, negative distances, negative frequencies, negative electricity consumption, and negative counts.
+  - Distinguishes direct tailpipe/grid $\text{CO}_2$ from life-cycle $\text{CO}_2\text{e}$.
+  - Precision control via `roundPrecision` and `formatEmissionsDisplay` preventing false precision.
+  - Transparent step breakdown: exposes formulas, input parameters, emission factor values, and institutional sources for every quantitative estimate.
+  - Qualitative handling: actions lacking universal empirical factors (such as decentralized composting) are explicitly marked `isQualitativeOnly: true` with zero fabricated carbon numbers.
+
+### 10.2 Institutional Emission Factor Registry (`src/lib/impact/factor-registry.ts`)
+All factors originate from published institutional databases:
+- **Central Electricity Authority (CEA), Ministry of Power, Government of India:**
+  - Baseline Database for the Indian Power Sector v20.0 (December 2024): Weighted average grid operating margin factor of $0.716\,\text{kg CO}_2/\text{kWh}$ ($0.82\,\text{kg CO}_2\text{e/kWh}$ total).
+- **Automotive Research Association of India (ARAI) & TERI:**
+  - Compact BS-VI petrol car ($0.142\,\text{kg CO}_2/\text{km}$), compact diesel car ($0.138\,\text{kg CO}_2/\text{km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{km}$), electric 2-wheeler ($0.025\,\text{kg CO}_2\text{e/km}$), electric car ($0.093\,\text{kg CO}_2\text{e/km}$), carpooling ($0.071\,\text{kg CO}_2/\text{km}$), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$).
+- **Delhi Metro Rail Corporation (DMRC) & TERI:**
+  - Electrified rapid transit ($0.019\,\text{kg CO}_2\text{e/passenger-km}$).
+- **Delhi Transport Corporation (DTC) & TERI:**
+  - Municipal bus CNG/electric blend ($0.045\,\text{kg CO}_2\text{e/passenger-km}$).
+- **Bureau of Energy Efficiency (BEE):**
+  - AC thermostat setpoint rule-of-thumb (~6% compressor energy savings per 1°C increase between 20°C and 26°C) and UJALA LED lighting retrofit ($51\,\text{W}$ savings per fixture).
+- **US EPA WARM v15 & UNEP:**
+  - Single-use 500ml PET bottle avoided ($0.0828\,\text{kg CO}_2\text{e/bottle}$) and thin HDPE carrier bag avoided ($0.0158\,\text{kg CO}_2\text{e/bag}$).
+
+### 10.3 Gemini Personalized Sustainability Planner (`src/lib/ai/sustainability-planner.ts`)
+- Configured model resolution: `process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL` (`gemini-3.8-flash`).
+- Server-only boundary (`import "server-only"`).
+- Pure structured JSON generation enforced via OpenAPI schema.
+- **Scientific Anti-Hallucination Guardrails (`validateNoUnsupportedEcoClaims`):**
+  - Rejects claims asserting that individual actions directly improve citywide ambient AQI or PM2.5 levels.
+  - Prohibits promises of guaranteed clean air or total pollution eradication.
+  - Mandates atmospheric distinction note explaining that carbon avoidance mitigates cumulative greenhouse gas footprints over time, but does not alter instantaneous local particulate concentrations.
+- **Deterministic Offline Fallback:** If Gemini is unavailable, unconfigured, or times out, the service automatically generates a rule-based deterministic plan based on the user's selected actions and calculated numbers.
+
+### 10.4 Server-Side API Security (`POST /api/sustainable-impact`)
+- Server recalculates all carbon metrics from raw inputs; client calculations are rejected.
+- Request payload limit enforced at 32 KB (returns 413 `PAYLOAD_TOO_LARGE`).
+- Dedicated rate limiting (15 requests/minute per client IP) using `extractClientIp` (returns 429 `RATE_LIMITED` with `Retry-After`).
+- Strict Zod validation (`SustainableImpactRequestSchema`).
+- Response headers: `Cache-Control: no-store, no-cache, must-revalidate`.
+
+---
+
+## 11. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
-   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, CADR/ACH calculations, avoided carbon grams, routine scores).
+   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, CADR/ACH calculations, avoided carbon emissions, electricity and waste formulas).
    - Executed via Vitest with coverage reporting.
-   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine freshness, CADR calculator, indoor knowledge base, and client state.
+   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, CADR calculator, indoor knowledge base, impact calculator, factor registry, action library, sustainability planner, and client state.
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
-   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`).
+   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
    - Verifies rate limiting, payload-size limits, stale telemetry evaluation, and error mappings.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
 ---
 
-## 11. Deployment Strategy
+## 12. Deployment Strategy
 
 - **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 235 passing tests across 25 suites)
+  - `npm run test` (Vitest unit and integration suites - 289 passing tests across 30 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

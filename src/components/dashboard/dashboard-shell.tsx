@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
 import {
   Card,
   CardContent,
@@ -25,6 +26,8 @@ import {
   MapPin,
   Clock,
   Gauge,
+  Leaf,
+  ArrowRight,
 } from "lucide-react";
 import { OpenWeatherAQIIndex } from "@/types/aqi";
 
@@ -41,6 +44,24 @@ const openWeatherIndexLabels: Record<
 
 export function DashboardShell() {
   const [selectedCenterId, setSelectedCenterId] = useState<string>("delhi-central");
+  const [trackedEcoCount, setTrackedEcoCount] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== "undefined") {
+        const stored = localStorage.getItem("breathewise_selected_eco_actions");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            setTrackedEcoCount(parsed.length);
+          }
+        }
+      }
+    } catch {
+      // Ignore localStorage read errors
+    }
+  }, []);
+
   const defaultCenter =
     MONITORED_URBAN_CENTERS.find((c) => c.id === selectedCenterId) ||
     MONITORED_URBAN_CENTERS[0];
@@ -317,18 +338,47 @@ export function DashboardShell() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="border-forest-200 bg-gradient-to-br from-forest-50/40 to-white flex flex-col justify-between">
           <CardHeader className="pb-3">
-            <div className="flex items-center gap-2 text-forest-800">
-              <AlertTriangle className="h-4 w-4" />
-              <CardTitle className="text-base">Sustainable Impact Metric</CardTitle>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-forest-800">
+                <Leaf className="h-4 w-4 text-forest-700" />
+                <CardTitle className="text-base">Sustainable Impact</CardTitle>
+              </div>
+              <Badge variant="outline" className="text-[10px] bg-forest-50 text-forest-800 border-forest-200">
+                Level 5 Active
+              </Badge>
             </div>
             <CardDescription>
-              Avoided emissions ledger and community action score.
+              Avoided greenhouse gas emissions ledger & eco-habit planner.
             </CardDescription>
           </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            Emission factors calibrated to Indian urban vehicle averages. Community tracker active.
+          <CardContent className="text-xs space-y-3">
+            {trackedEcoCount > 0 ? (
+              <div className="p-2.5 rounded bg-white border border-forest-100 space-y-1">
+                <span className="text-[10px] uppercase font-semibold text-forest-700 block">
+                  Active Eco-Actions
+                </span>
+                <span className="text-lg font-bold text-forest-950">
+                  {trackedEcoCount} Actions Tracked
+                </span>
+                <p className="text-[11px] text-muted-foreground">
+                  View your deterministic emissions ledger and customized plan.
+                </p>
+              </div>
+            ) : (
+              <p className="text-muted-foreground leading-relaxed">
+                Explore empirical carbon reduction models across commute transit, AC 24°C setpoints, and packaging waste.
+              </p>
+            )}
+
+            <Link
+              href="/sustainable-impact"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-forest-800 hover:text-forest-950 transition-colors pt-1"
+            >
+              <span>Open Impact Analyzer</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </CardContent>
         </Card>
       </div>
