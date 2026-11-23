@@ -80,6 +80,16 @@ export interface EmissionFactorEntry {
   version?: string;
   methodologyClassification?: string;
   occupancyDefault?: number;
+  tdLossesExcluded?: boolean;
+  finishedProductConversionExcluded?: boolean;
+  itemMassGrams?: number;
+  itemMassProvenance?: {
+    source: string;
+    productType: string;
+    date: string;
+    isIllustrativeAssumption: boolean;
+    variationNotes: string;
+  };
 }
 
 export interface SustainableAction {

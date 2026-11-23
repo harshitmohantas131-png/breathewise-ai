@@ -178,7 +178,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "1.5-ton 3-star split AC operating 8 hours per day in summer.",
       "Electricity reduction of ~1.2 to 2.4 kWh per day (confirmed monthly savings vary by room insulation and ambient conditions).",
-      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Weighted Average Grid Emission Rate including RES, FY 2025–26; location-based Scope 2 socket accounting).",
+      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Generation-Weighted Average Grid Emission Rate including RES, FY 2025–26; excludes T&D losses).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
@@ -204,7 +204,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "Transparent engineering formula: (60W - 9W) * hours/day * days/month * lamps / 1000 W/kW.",
       "5 lamps operated 5 hours per day saves ~0.255 kWh/day (~38 kWh/month; ~20 kWh/month for 3 fixtures).",
-      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Weighted Average Grid Emission Rate including RES, FY 2025–26).",
+      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Generation-Weighted Average Grid Emission Rate including RES, FY 2025–26; excludes T&D losses).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
@@ -276,11 +276,13 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Clean thoroughly with warm soapy water and a bottle brush daily.",
     ],
     environmentalRationale:
-      "A standard 18.5g 500ml single-use PET bottle represents ~0.044 kg CO2e in cradle-to-grave emissions based on US EPA WARM v15 (-2.17 MTCO2E/ton = 2.392 kg CO2e/kg PET).",
+      "An illustrative 18.5g 500ml single-use PET bottle represents ~0.044 kg CO2e in avoided resin material synthesis based on US EPA WARM v15 (-2.17 MTCO2E/ton = 2.392 kg CO2e/kg PET resin). This metric evaluates plastic resin production and excludes finished-bottle blow-molding energy.",
     effortLevel: "low",
     assumptions: [
       "Avoids ~20 single-use bottles per month for an active urban commuter.",
-      "LCA based on US EPA WARM v15 packaging source reduction factors (0.0185 kg * 2.392 kg CO2e/kg = 0.044 kg CO2e/bottle).",
+      "LCA based on US EPA WARM v15 packaging source reduction factors for PET resin (0.0185 kg * 2.392 kg CO2e/kg = 0.044 kg CO2e/bottle).",
+      "Illustrative item mass assumption: 18.5g is a representative benchmark for a single-serve 500ml PET bottle; actual commercial bottle weights vary widely (9g–24g).",
+      "Finished-product conversion limitation: excludes bottle preform injection and stretch blow-molding energy.",
       "CRITICAL REUSABLE PRODUCT QUALIFICATION: A durable reusable bottle (stainless steel or glass) carries an embodied manufacturing footprint and ongoing washing demands. Genuine net greenhouse gas reductions require routine, persistent daily reuse over disposable PET bottles rather than any single universal break-even threshold.",
       "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",
     ],
@@ -303,11 +305,13 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Wash fabric bags periodically for hygienic produce carrying.",
     ],
     environmentalRationale:
-      "Single-use 15-micron HDPE carry bags choke urban storm drains, persist in waterways, and generate cradle-to-grave emissions of ~0.009 kg CO2e each for a standard 5.5g bag based on US EPA WARM v15 current mix (-1.42 MTCO2E/ton).",
+      "Single-use 15-micron HDPE carry bags choke urban storm drains, persist in waterways, and generate ~0.009 kg CO2e each in avoided resin synthesis for an illustrative 5.5g bag based on US EPA WARM v15 current mix (-1.42 MTCO2E/ton). Excludes finished-film extrusion and bag converting energy.",
     effortLevel: "low",
     assumptions: [
       "Avoids ~15 plastic carry bags per month.",
       "LCA based on US EPA WARM v15 packaging source reduction factors for current mix HDPE (0.0055 kg * 1.565 kg CO2e/kg = 0.0086 kg CO2e/bag rounded to 0.009 kg CO2e).",
+      "Illustrative item mass assumption: 5.5g is a representative benchmark for a thin grocery bag; actual commercial bag weights vary widely (5g–15g).",
+      "Finished-product conversion limitation: excludes blown-film extrusion, bag converting, and printing energy.",
       "CRITICAL REUSABLE TOTE QUALIFICATION: A reusable cotton or jute tote bag requires significant agricultural, water, and manufacturing energy inputs and regular laundering. Reusable bags must be used consistently across their lifespan rather than stockpiled to achieve net greenhouse gas reductions compared to thin HDPE film.",
       "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",
     ],

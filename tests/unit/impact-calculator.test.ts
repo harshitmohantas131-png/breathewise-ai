@@ -248,6 +248,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       );
       expect(result.factorsUsed[0].unit).toBe("kg CO2/kWh");
       expect(result.steps[1].resultUnit).toBe("kg CO2");
+      expect(result.steps[1].description).toContain("excludes T&D losses");
+      expect(result.steps[1].formula).toContain("excludes T&D losses");
     });
 
     it("rejects negative electricity consumption with informative error", () => {
@@ -284,6 +286,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.factorsUsed[0].source.publisher).toContain("Environmental Protection Agency");
       expect(result.steps[0].formula).toContain("0.044 kg CO2e/bottle");
+      expect(result.steps[0].description).toContain("illustrative 18.5g bottle assumption");
+      expect(result.steps[0].description).toContain("excludes blow-molding");
     });
 
     it("calculates avoided emissions for reusable shopping bags", () => {
@@ -296,6 +300,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.avoidedEmissionsKg).toBeCloseTo(0.135, 2);
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.steps[0].formula).toContain("0.009 kg CO2e/bag");
+      expect(result.steps[0].description).toContain("illustrative 5.5g bag assumption");
+      expect(result.steps[0].description).toContain("excludes film extrusion");
     });
 
     it("returns qualitative-only without fabricated numbers for residential composting", () => {

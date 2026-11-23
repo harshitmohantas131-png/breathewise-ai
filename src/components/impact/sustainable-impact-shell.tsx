@@ -245,7 +245,7 @@ export function SustainableImpactShell() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Location-based grid emissions avoided at 0.675 kg CO2/kWh (CEA Version 22.0, FY 2025–26).
+              Generation-weighted grid emissions avoided at 0.675 kg CO2/kWh (CEA Version 22.0, FY 2025–26; excludes T&D losses).
             </CardContent>
           </Card>
 
@@ -262,7 +262,7 @@ export function SustainableImpactShell() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Cradle-to-grave packaging reduction via US EPA WARM v15 (PET: 0.044 kg/bottle, HDPE: 0.009 kg/bag).
+              Resin source reduction via US EPA WARM v15 (illustrative 18.5g bottle / 5.5g bag assumptions; excludes container blow-molding/extrusion).
             </CardContent>
           </Card>
 
@@ -809,7 +809,7 @@ export function SustainableImpactShell() {
                       Applicable Grid Emission Factor
                     </label>
                     <div className="p-2.5 rounded bg-white border border-border text-xs text-charcoal-800">
-                      <span className="font-semibold">0.675 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v22.0, Weighted Average including RES for FY 2025–26)
+                      <span className="font-semibold">0.675 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v22.0, Generation-Weighted Average including RES for FY 2025–26; excludes T&D losses)
                     </div>
                   </div>
                 </div>
@@ -879,10 +879,10 @@ export function SustainableImpactShell() {
                       className="w-full text-xs rounded border border-border p-2 bg-white"
                     >
                       <option value="reusable_water_bottle">
-                        Single-Use 500ml PET Water Bottles (0.044 kg CO2e / bottle, 18.5g EPA WARM v15)
+                        Single-Use 500ml PET Water Bottles (~0.044 kg CO2e / bottle, illustrative 18.5g benchmark, EPA WARM v15 resin factor)
                       </option>
                       <option value="reusable_shopping_bag">
-                        Single-Use HDPE Plastic Carry Bags (0.009 kg CO2e / bag, 5.5g EPA WARM v15 current mix)
+                        Single-Use HDPE Plastic Carry Bags (~0.009 kg CO2e / bag, illustrative 5.5g benchmark, EPA WARM v15 current mix)
                       </option>
                       <option value="composting_organic">
                         Kitchen Organic Scraps Composting (Qualitative Methane Prevention)
@@ -945,7 +945,7 @@ export function SustainableImpactShell() {
                         <strong>Source Provenance: </strong>
                         {calcWasteResult.isQualitativeOnly
                           ? "Qualitative ecological best practice (zero fabricated numerical factor)."
-                          : "US EPA Waste Reduction Model (WARM) v15 & UNEP Packaging Life-Cycle Assessment."}
+                          : "US EPA Waste Reduction Model (WARM) v15 resin factor × illustrative item mass (excludes finished-product converting/blow-molding; US model baseline)."}
                       </div>
                     </div>
                   ) : (

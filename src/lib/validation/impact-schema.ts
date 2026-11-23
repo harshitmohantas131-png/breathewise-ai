@@ -183,6 +183,10 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /remote\s+work\s+(?:has|produces?|creates?|is)\s+(?:completely\s+|universally\s+)?zero\s+(?:total\s+)?emissions/i,
   /(?:requires?|needs?|must\s+be\s+used)\s+(?:>|more\s+than\s+)?(?:50|100)\s+(?:times|uses|reuses)\s+to\s+break\s+even/i,
   /(?:1\.68|1\.852)\s+(?:kg\s+co2e|mtco2e)/i,
+  /(?:warm|epa)\s+(?:factor|model|data|values?)\s+(?:is|are|represents?)\s+(?:an?\s+)?india(?:-specific)?/i,
+  /(?:0\.675|cea)(?:[\s\w-]*?)(?:includes?|accounts?\s+for)\s+(?:t&d|transmission\s+and\s+distribution)\s+losses/i,
+  /(?:includes?|accounts?\s+for)\s+(?:bottle\s+blow\s+molding|finished\s+product\s+conversion|film\s+extrusion)/i,
+  /(?:18\.5\s*g|5\.5\s*g)\s+is\s+(?:the\s+)?(?:standard|universal|certified)\s+(?:weight|mass)/i,
 ];
 
 /**

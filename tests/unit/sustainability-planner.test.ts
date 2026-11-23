@@ -219,6 +219,50 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       const check = validateNoUnsupportedEcoClaims(badPlan);
       expect(check.valid).toBe(false);
     });
+
+    it("rejects plans claiming that EPA WARM factor is India-specific", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "EPA WARM factor is an India-specific benchmark for municipal packaging waste.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming CEA factor includes transmission and distribution losses", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "The CEA 0.675 grid factor accounts for transmission and distribution losses at the consumer socket.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming packaging figures include bottle blow molding or finished-product conversion", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "These avoided figures include bottle blow molding and complete life-cycle container shaping.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming 18.5g or 5.5g is a universal or certified standard weight", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "18.5g is the standard weight of all plastic bottles in the retail market.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
   });
 
   // ==========================================================================

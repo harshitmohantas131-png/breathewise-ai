@@ -35,7 +35,7 @@ import {
 // ============================================================================
 
 export const METHODOLOGY_DISCLAIMER =
-  "Estimated avoided emissions are calculated using published institutional emission factors (CEA India, ARAI, BEE, US EPA) and represent theoretical operational tailpipe/grid (CO2) or cradle-to-grave life-cycle (CO2e) greenhouse gas reductions. They do not constitute certified regulatory carbon credits or independently measured real-time atmospheric outcomes, and do not directly reduce ambient PM2.5 AQI.";
+  "Estimated avoided emissions are calculated using published institutional emission factors (CEA India, ARAI, BEE, US EPA) and represent theoretical direct operational emissions (CO2) or material source reduction (CO2e). Electricity calculations apply CEA generation-weighted-average factors that exclude transmission and distribution (T&D) losses. Packaging calculations apply US EPA WARM resin source-reduction factors with illustrative product mass assumptions and exclude finished-product converting energy (such as bottle blow-molding or film extrusion). They do not constitute certified regulatory carbon credits or independently measured real-time atmospheric outcomes, and do not directly reduce ambient PM2.5 AQI.";
 
 export const BOUNDARY_SEPARATION_DISCLAIMER =
   "Boundary Separation Notice: Category subtotals operate under distinct greenhouse gas accounting boundaries and must not be aggregated into an unverified harmonized footprint. Operational transportation and grid electricity represent direct/indirect operational CO2 emissions (Scope 1/2), whereas packaging waste represents cradle-to-grave life-cycle CO2e reductions (Scope 3). The mixed-boundary sum is provided strictly as an indicative educational reference.";
@@ -289,8 +289,8 @@ export function calculateElectricityImpact(
       resultUnit: "kWh",
     },
     {
-      description: `Avoided grid generation emissions using ${gridFactor.name}`,
-      formula: `Electricity saved (kWh) × Grid emission factor (${gridFactor.unit})`,
+      description: `Avoided grid generation emissions using ${gridFactor.name} (excludes T&D losses)`,
+      formula: `Electricity saved (kWh) × Generation-weighted grid factor (${gridFactor.unit}) [excludes T&D losses]`,
       inputValues: {
         electricitySavedKwh: input.electricitySavedKwh,
         gridFactor: gridFactor.value,
@@ -347,8 +347,8 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use 500ml PET beverage containers (standard 18.5g bottle)",
-          formula: "Items avoided × EPA WARM v15 life-cycle source reduction factor (0.044 kg CO2e/bottle)",
+          description: "Avoided single-use 500ml PET beverage containers (illustrative 18.5g bottle assumption; excludes blow-molding)",
+          formula: "Items avoided × Illustrative mass (0.0185 kg) × EPA WARM v15 resin source reduction factor (2.392 kg CO2e/kg PET) = 0.044 kg CO2e/bottle",
           inputValues: {
             countAvoided: input.countAvoided,
             factor: factor.value,
@@ -377,8 +377,8 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use HDPE plastic carry bags (standard 5.5g bag)",
-          formula: "Bags avoided × EPA WARM v15 life-cycle source reduction factor (0.009 kg CO2e/bag)",
+          description: "Avoided single-use HDPE plastic carry bags (illustrative 5.5g bag assumption; excludes film extrusion)",
+          formula: "Bags avoided × Illustrative mass (0.0055 kg) × EPA WARM v15 resin source reduction factor (1.565 kg CO2e/kg HDPE) = 0.009 kg CO2e/bag",
           inputValues: {
             countAvoided: input.countAvoided,
             factor: factor.value,
@@ -558,10 +558,11 @@ export function calculateTotalActionImpact(params: {
     provenanceTrail: Array.from(sourcesMap.values()),
     methodologyNotes: [
       "Calculations adhere to CEA baseline database User Guide Version 22.0 (FY 2025–26) and ARAI BS-VI vehicle emission baselines.",
-      "Electricity reductions are evaluated using the official CEA national Weighted Average Grid Emission Rate including RES (0.675 kg CO2/kWh for FY 2025–26) for location-based Scope 2 socket accounting (direct generation CO2 only, distinct from CDM Simple Operating Margin 0.912 tCO2/MWh, Build Margin, and Combined Margin; excludes T&D losses and upstream supply chain).",
+      "Electricity reductions are evaluated using the official CEA national Generation-Weighted Average Grid Emission Rate including RES (0.675 kg CO2/kWh for FY 2025–26). Evaluated at generation busbars and excludes transmission and distribution (T&D) losses (which would otherwise increase the delivered emission intensity per delivered consumer socket kWh). Distinct from CDM Simple Operating Margin 0.912 tCO2/MWh, Build Margin 0.785, and Combined Margin 0.849.",
       "Transportation comparisons evaluate direct operational emissions (Scope 1 tailpipe or Scope 2 traction electricity) in kg CO2 per passenger-km.",
       "Remote work calculations evaluate avoided vehicular commuter travel emissions only (not universally zero emissions; excludes incremental residential electricity/heating/cooling).",
-      "Waste reduction evaluates cradle-to-grave life-cycle avoidance in kg CO2e based on US EPA WARM v15 packaging factors (PET: -2.17 MTCO2E/ton, HDPE: -1.42 MTCO2E/ton current mix), acknowledging WARM is a US-centric model rather than an India-specific factor.",
+      "Packaging waste reduction evaluates material source reduction in kg CO2e based on US EPA WARM v15 plastics chapter factors (PET: -2.17 MTCO2E/ton; HDPE: -1.42 MTCO2E/ton current mix). WARM factors evaluate raw resin synthesis and post-consumer disposal; they explicitly exclude finished-product converting energy (such as bottle blow-molding or film extrusion). Furthermore, WARM is a US-centric model and must not be presented as India-specific.",
+      "Item mass figures (18.5g per 500ml PET bottle, 5.5g per HDPE carry bag) are illustrative assumptions rather than standardized product weights; actual commercial packaging weights vary widely by manufacturer and application.",
       "Reusable product break-even claims are qualitative: durable reusable containers and bags carry embodied manufacturing footprints and recurring washing demands requiring persistent long-term use rather than fixed numerical thresholds.",
       "MANDATORY ACCOUNTING BOUNDARY SEPARATION: Direct operational CO2 emissions (transportation, electricity) and life-cycle CO2e emissions (waste) are computed under different accounting boundaries and displayed separately. Indicative mixed-boundary aggregates are for educational context only.",
       "Theoretical greenhouse gas emissions avoided are distinct from real-time local particulate pollution (PM2.5/PM10).",
