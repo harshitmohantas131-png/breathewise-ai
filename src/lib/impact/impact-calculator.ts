@@ -333,11 +333,35 @@ export function calculateWasteImpact(
   }
   if (
     input.customItemMassGrams !== undefined &&
-    (!isSafeNonNegativeNumber(input.customItemMassGrams) || input.customItemMassGrams <= 0)
+    (!isSafeNonNegativeNumber(input.customItemMassGrams) ||
+      input.customItemMassGrams <= 0 ||
+      input.customItemMassGrams > 1000)
   ) {
     throw new Error(
-      "Invalid customItemMassGrams item mass: must be a positive finite number in grams."
+      "Invalid customItemMassGrams item mass: must be a positive finite number in grams (max 1000g)."
     );
+  }
+
+  // Material-factor combination validation: reject mismatched material combinations
+  if (input.assumedMaterial !== undefined) {
+    if (input.itemType === "reusable_water_bottle" && input.assumedMaterial !== "PET") {
+      throw new Error(
+        `Invalid material-factor combination: itemType 'reusable_water_bottle' requires material 'PET' (received '${input.assumedMaterial}'). Mismatched material combinations are not permitted.`
+      );
+    }
+    if (input.itemType === "reusable_shopping_bag" && input.assumedMaterial !== "HDPE") {
+      throw new Error(
+        `Invalid material-factor combination: itemType 'reusable_shopping_bag' requires material 'HDPE' (received '${input.assumedMaterial}'). Mismatched material combinations are not permitted.`
+      );
+    }
+    if (
+      (input.itemType === "composting_organic" || input.itemType === "general_waste_reduction") &&
+      input.assumedMaterial
+    ) {
+      throw new Error(
+        `Invalid material-factor combination: qualitative itemType '${input.itemType}' does not accept plastic resin material '${input.assumedMaterial}'.`
+      );
+    }
   }
 
   // 2. Handle items with verified LCA factors

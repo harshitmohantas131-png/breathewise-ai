@@ -66,28 +66,59 @@ export const ElectricityCalculationInputSchema = z.object({
   gridFactorId: z.string().max(100).optional(),
 });
 
-export const WasteCalculationInputSchema = z.object({
-  itemType: z.enum(
-    [
-      "reusable_water_bottle",
-      "reusable_shopping_bag",
-      "composting_organic",
-      "general_waste_reduction",
-    ],
-    { errorMap: () => ({ message: "Invalid waste reduction item type." }) }
-  ),
-  countAvoided: z
-    .number({ invalid_type_error: "countAvoided must be a number" })
-    .int("countAvoided must be an integer")
-    .nonnegative("countAvoided cannot be negative")
-    .max(10000, "countAvoided cannot exceed 10,000"),
-  customItemMassGrams: z
-    .number({ invalid_type_error: "customItemMassGrams must be a number" })
-    .positive("customItemMassGrams must be greater than 0")
-    .max(1000, "customItemMassGrams cannot exceed 1000 grams")
-    .optional(),
-  assumedMaterial: z.enum(["PET", "HDPE"]).optional(),
-});
+export const WasteCalculationInputSchema = z
+  .object({
+    itemType: z.enum(
+      [
+        "reusable_water_bottle",
+        "reusable_shopping_bag",
+        "composting_organic",
+        "general_waste_reduction",
+      ],
+      { errorMap: () => ({ message: "Invalid waste reduction item type." }) }
+    ),
+    countAvoided: z
+      .number({ invalid_type_error: "countAvoided must be a number" })
+      .int("countAvoided must be an integer")
+      .nonnegative("countAvoided cannot be negative")
+      .max(10000, "countAvoided cannot exceed 10,000"),
+    customItemMassGrams: z
+      .number({ invalid_type_error: "customItemMassGrams must be a number" })
+      .positive("customItemMassGrams must be greater than 0")
+      .max(1000, "customItemMassGrams cannot exceed 1000 grams")
+      .optional(),
+    assumedMaterial: z.enum(["PET", "HDPE"]).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.assumedMaterial) {
+      if (data.itemType === "reusable_water_bottle" && data.assumedMaterial !== "PET") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Invalid material-factor combination: itemType 'reusable_water_bottle' requires material 'PET'.",
+          path: ["assumedMaterial"],
+        });
+      }
+      if (data.itemType === "reusable_shopping_bag" && data.assumedMaterial !== "HDPE") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Invalid material-factor combination: itemType 'reusable_shopping_bag' requires material 'HDPE'.",
+          path: ["assumedMaterial"],
+        });
+      }
+      if (
+        (data.itemType === "composting_organic" || data.itemType === "general_waste_reduction") &&
+        data.assumedMaterial
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Invalid material-factor combination: itemType '${data.itemType}' does not accept plastic resin material.`,
+          path: ["assumedMaterial"],
+        });
+      }
+    }
+  });
 
 export const TrackedActionRecordSchema = z.object({
   actionId: z.string().min(1).max(100),

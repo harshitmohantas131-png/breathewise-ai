@@ -1,23 +1,30 @@
-# Level 5.5: Packaging Mass Provenance Finalization Audit Report
+# Level 5.5 & 5.5.1: Packaging Mass Provenance & Material-Factor Integrity Audit Report
 
 **Project:** BreatheWiseAI (*Breathe smarter. Live cleaner.*)  
 **Hackathon:** Google Prompt Wars Virtual Hackathon 2026 — Challenge 6  
-**Milestone:** LEVEL 5.5 — Packaging Mass Provenance Finalization  
-**Baseline Commit:** `65da41d` (Level 5.4)  
+**Milestone:** LEVEL 5.5 & LEVEL 5.5.1 — Packaging Mass Provenance & Material-Factor Integrity  
+**Approved Baseline:** `65da41d` (Level 5.4)  
+**Level 5.5 Commit:** `1cb5a68` (`fix(level-5.5): finalize packaging mass provenance`)  
+**Level 5.5.1 Commit:** `f270446` (`fix(level-5.5.1): enforce packaging material factor integrity`)  
 **Status:** ✅ Fully Implemented, Audited & Verified  
 
 ---
 
 ## Executive Summary
 
-The **Level 5.5 Packaging Mass Provenance Finalization** milestone comprehensively resolves the remaining scientific attribution and parameter configurability issues for consumer packaging waste in the **Sustainable Impact Analyzer**.
+Milestones **Level 5.5** and **Level 5.5.1** comprehensively resolve the scientific attribution, material-factor integrity, and parameter bounds for consumer packaging waste in the **Sustainable Impact Analyzer**:
 
-Specifically, this audit addresses:
-1. **HDPE Carrier Bag Provenance:** Audited the Danish EPA LCA report (*Life Cycle Assessment of Grocery Carrier Bags*, 2018). Confirmed that Table 2 evaluates LDPE carrier bags (simple LDPE: 17.9 g, LDPE average: 24.2 g, rigid handle: 29.0 g) and does **NOT** report or establish a 5.5 g HDPE bag. Completely removed false claims of Danish EPA attribution, eliminated relabeling of LDPE as HDPE, and established 5.5 g as an explicitly selected illustrative project assumption without external verification.
-2. **PET Beverage Bottle Provenance:** Audited US EPA WARM v15 containers documentation and Beverage Marketing Corporation surveys. Confirmed that WARM evaluates raw resin mass reduction and does not certify an 18.5 g container standard. Reclassified 18.5 g as an explicitly selected illustrative project benchmark, disclosed commercial variation (~9.9 g ultra-lightweight to 24 g+ carbonated bottles), and removed unverified EPA/BMC attribution.
-3. **Independent Parameter Configurability:** Extended `WasteCalculationInput` and Zod validation schema with optional `customItemMassGrams` (positive finite number up to 1000 g) and `assumedMaterial` (`"PET" | "HDPE"`), allowing flexible user customization while retaining backward-compatible default benchmarks.
-4. **Resin Material Mapping Integrity:** Verified that EPA WARM resin source-reduction factors are preserved and strictly matched to corresponding resins ($-2.17\,\text{MTCO}_2\text{E/ton} = 2.392\,\text{kg CO}_2\text{e/kg}$ for PET; $-1.42\,\text{MTCO}_2\text{E/ton} = 1.565\,\text{kg CO}_2\text{e/kg}$ for HDPE).
-5. **AI Anti-Hallucination Guardrails:** Added strict regex validation patterns in `impact-schema.ts` and system prompt directives prohibiting false claims that Danish EPA reports 5.5 g HDPE bags, EPA/BMC established 18.5 g bottles, illustrative assumptions are certified industry averages, or resin factors represent complete finished-product lifecycle emissions.
+1. **HDPE Carrier Bag Provenance Audit:** Verified Table 2 of the Danish EPA LCA report (*Life Cycle Assessment of Grocery Carrier Bags*, 2018). Confirmed that the study evaluates LDPE carrier bags (simple LDPE: 17.9 g, LDPE average: 24.2 g, rigid handle: 29.0 g) and does **NOT** report or establish a 5.5 g HDPE bag. Completely removed false claims of Danish EPA attribution, eliminated relabeling of LDPE as HDPE, and established 5.5 g as an explicitly selected illustrative project benchmark without external verification.
+2. **PET Beverage Bottle Provenance Audit:** Verified US EPA WARM v15 containers documentation and Beverage Marketing Corporation surveys. Confirmed that WARM evaluates raw resin mass reduction and does not certify an 18.5 g container standard. Reclassified 18.5 g as an explicitly selected illustrative project benchmark, disclosed commercial variation (~9.9 g ultra-lightweight to 24 g+ carbonated bottles), and removed unverified EPA/BMC attribution.
+3. **Material-Factor Integrity Enforcement (Level 5.5.1):** Guaranteed that `itemType` and `assumedMaterial` cannot produce an invalid material-factor combination:
+   - `reusable_water_bottle` strictly requires `PET` (throws a clear validation error if paired with `HDPE`).
+   - `reusable_shopping_bag` strictly requires `HDPE` (throws a clear validation error if paired with `PET`).
+   - Qualitative actions (`composting_organic`, `general_waste_reduction`) strictly reject plastic resin materials.
+   - Enforced at both the calculation engine runtime (`calculateWasteImpact`) and schema boundary (`WasteCalculationInputSchema.superRefine`).
+4. **Custom Mass Bounds Enforcement (Level 5.5.1):** Enforced that `customItemMassGrams` strictly validates and rejects zero, negative values, `NaN`, `Infinity`, `-Infinity`, and values exceeding 1000 g.
+5. **Default Illustrative Mass Preservation:** Confirmed that when `customItemMassGrams` is omitted, the calculation engine deterministically preserves default illustrative masses of **18.5 g PET** (0.044 kg CO2e/bottle) and **5.5 g HDPE** (0.009 kg CO2e/bag).
+6. **Resin Material Mapping Integrity:** Verified that EPA WARM resin source-reduction factors are preserved and strictly matched to corresponding resins ($-2.17\,\text{MTCO}_2\text{E/ton} = 2.392\,\text{kg CO}_2\text{e/kg}$ for PET; $-1.42\,\text{MTCO}_2\text{E/ton} = 1.565\,\text{kg CO}_2\text{e/kg}$ for HDPE).
+7. **AI Anti-Hallucination Guardrails:** Added strict regex validation patterns in `impact-schema.ts` and system prompt directives prohibiting false claims that Danish EPA reports 5.5 g HDPE bags, EPA/BMC established 18.5 g bottles, illustrative assumptions are certified industry averages, or resin factors represent complete finished-product lifecycle emissions.
 
 ---
 
@@ -25,22 +32,22 @@ Specifically, this audit addresses:
 
 ### 1.1 Danish EPA LCA (2018) & HDPE Carry Bag Audit
 
-| Evaluation Item | Pre-Audit Claim (Level 5.4) | Verified Primary Literature Reality | Level 5.5 Corrective Action |
+| Evaluation Item | Pre-Audit Claim (Level 5.4) | Verified Primary Literature Reality | Level 5.5 / 5.5.1 Corrective Action |
 |---|---|---|---|
 | **Primary Source** | Danish EPA LCA (2018), Table 2.1 | Danish EPA, *Life Cycle Assessment of Grocery Carrier Bags* (2018), Table 2, Page 26 | Removed claim that 5.5 g is reported by this study. |
 | **Material Evaluated in Study** | Relabeled as HDPE | Evaluates LDPE (simple: 17.9 g, average: 24.2 g, rigid handle: 29.0 g), PP, paper, and cotton | Confirmed Danish EPA evaluates LDPE, not HDPE. LDPE data is never relabeled as HDPE. |
 | **5.5 g Item Mass Status** | "Reported in Danish EPA Table 2.1" | Not found in study; typical thin Indian/global retail bag benchmark | Reclassified as an **explicitly selected illustrative project assumption** without claiming external verification. |
 | **Mass Variation Disclosure** | Brief footnote | Commercial bag masses vary significantly (~4.5 g ultra-thin to 15 g+ compliant with Indian 50-micron rules) | Explicitly disclosed commercial mass variation in registry, UI, formula steps, and assumptions. |
-| **Configurability** | Hardcoded 5.5 g | User cannot configure specific bag mass or material | Made `customItemMassGrams` and `assumedMaterial` independently configurable. |
+| **Configurability & Bounds** | Hardcoded 5.5 g | User cannot configure specific bag mass or material | Made `customItemMassGrams` (1–1000g) and `assumedMaterial` independently configurable. |
 
 ### 1.2 US EPA WARM v15 & PET Bottle Audit
 
-| Evaluation Item | Pre-Audit Claim (Level 5.4) | Verified Primary Literature Reality | Level 5.5 Corrective Action |
+| Evaluation Item | Pre-Audit Claim (Level 5.4) | Verified Primary Literature Reality | Level 5.5 / 5.5.1 Corrective Action |
 |---|---|---|---|
 | **EPA WARM v15 Role** | Attributed 18.5 g mass to EPA/BMC | EPA WARM provides resin factors ($-2.17\,\text{MTCO}_2\text{E/ton}$ PET). Does not certify 18.5 g container mass | Removed attribution of 18.5 g mass to US EPA or Beverage Marketing Corporation. |
 | **18.5 g Mass Status** | "Certified/verified industry benchmark" | Internal illustrative benchmark scenario for single-serve 500ml cold-fill PET bottle | Reclassified as an **explicitly selected illustrative project assumption**. |
 | **Mass Variation Disclosure** | Narrow range cited | Commercial 500ml PET bottles vary from ~9.9 g to 13 g (lightweight water) to 24 g+ (carbonated soda) | Added explicit variation disclosures across all documentation, UI, and factor entries. |
-| **Configurability** | Hardcoded 18.5 g | Fixed calculation only | `customItemMassGrams` enables custom bottle mass inputs with dynamic avoided emissions. |
+| **Configurability & Bounds** | Hardcoded 18.5 g | Fixed calculation only | `customItemMassGrams` (1–1000g) enables custom bottle mass inputs with dynamic avoided emissions. |
 
 ---
 
@@ -70,40 +77,86 @@ $$\text{Avoided CO}_2\text{e (kg)} = \text{Count Avoided} \times \left( \frac{\t
 
 ---
 
-## 3. Code Modifications & Architecture Enhancements
+## 3. Code Modifications & Integrity Enhancements
 
-### 3.1 Domain Types (`src/types/sustainable-impact.ts`)
+### 3.1 Material-Factor Mismatch Validation (`src/lib/impact/impact-calculator.ts`)
 ```typescript
-export interface WasteCalculationInput {
-  itemType: "reusable_water_bottle" | "reusable_shopping_bag" | "composting_organic" | "general_waste_reduction";
-  countAvoided: number;
-  customItemMassGrams?: number;
-  assumedMaterial?: "PET" | "HDPE";
+if (input.assumedMaterial !== undefined) {
+  if (input.itemType === "reusable_water_bottle" && input.assumedMaterial !== "PET") {
+    throw new Error(
+      `Invalid material-factor combination: itemType 'reusable_water_bottle' requires material 'PET' (received '${input.assumedMaterial}'). Mismatched material combinations are not permitted.`
+    );
+  }
+  if (input.itemType === "reusable_shopping_bag" && input.assumedMaterial !== "HDPE") {
+    throw new Error(
+      `Invalid material-factor combination: itemType 'reusable_shopping_bag' requires material 'HDPE' (received '${input.assumedMaterial}'). Mismatched material combinations are not permitted.`
+    );
+  }
+  if (
+    (input.itemType === "composting_organic" || input.itemType === "general_waste_reduction") &&
+    input.assumedMaterial
+  ) {
+    throw new Error(
+      `Invalid material-factor combination: qualitative itemType '${input.itemType}' does not accept plastic resin material '${input.assumedMaterial}'.`
+    );
+  }
 }
 ```
 
-### 3.2 Institutional Factor Registry (`src/lib/impact/factor-registry.ts`)
-- Reclassified `itemMassProvenance` for `WASTE_PET_BOTTLE_AVOIDED` and `WASTE_PLASTIC_BAG_AVOIDED` as `BreatheWiseAI Illustrative Product Scenario (Internal Benchmark)`.
-- Set `isDirectlyReportedInSource: false` and `isIllustrativeAssumption: true`.
-- Added explicit `variationNotes` explaining real-world commercial packaging mass ranges and clarifying that the 2018 Danish EPA study evaluates LDPE (17.9 g–29 g) and does not establish a 5.5 g HDPE bag.
-- Confirmed material-specific factor application (PET factor to PET resin; HDPE factor strictly to HDPE).
+### 3.2 Schema-Level Mismatch & Bounds Enforcement (`src/lib/validation/impact-schema.ts`)
+```typescript
+export const WasteCalculationInputSchema = z
+  .object({
+    itemType: z.enum([
+      "reusable_water_bottle",
+      "reusable_shopping_bag",
+      "composting_organic",
+      "general_waste_reduction",
+    ]),
+    countAvoided: z.number().int().nonnegative().max(10000),
+    customItemMassGrams: z.number().positive().max(1000).optional(),
+    assumedMaterial: z.enum(["PET", "HDPE"]).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.assumedMaterial) {
+      if (data.itemType === "reusable_water_bottle" && data.assumedMaterial !== "PET") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid material-factor combination: itemType 'reusable_water_bottle' requires material 'PET'.",
+          path: ["assumedMaterial"],
+        });
+      }
+      if (data.itemType === "reusable_shopping_bag" && data.assumedMaterial !== "HDPE") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid material-factor combination: itemType 'reusable_shopping_bag' requires material 'HDPE'.",
+          path: ["assumedMaterial"],
+        });
+      }
+      if (
+        (data.itemType === "composting_organic" || data.itemType === "general_waste_reduction") &&
+        data.assumedMaterial
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Invalid material-factor combination: itemType '${data.itemType}' does not accept plastic resin material.`,
+          path: ["assumedMaterial"],
+        });
+      }
+    }
+  });
+```
 
-### 3.3 Deterministic Engine (`src/lib/impact/impact-calculator.ts`)
-- Added numerical validation for `customItemMassGrams` (must be a positive finite number).
-- Dynamically computes avoided emissions using custom mass or default illustrative assumptions.
-- Exposes transparent step descriptions, configured masses, and material provenance in `steps` and `assumptions`.
-
-### 3.4 Validation & Anti-Hallucination Guardrails (`src/lib/validation/impact-schema.ts`)
-Added guardrail regex patterns to `FORBIDDEN_AIR_QUALITY_CLAIMS`:
-- Rejection of claims that Danish EPA reports or establishes a 5.5 g HDPE bag.
-- Rejection of claims attributing 18.5 g PET bottle to US EPA WARM or Beverage Marketing Corporation.
-- Rejection of claims asserting that illustrative packaging masses are certified industry averages.
-- Rejection of claims that resin source-reduction factors represent complete finished-product lifecycle emissions.
-
-### 3.5 System Prompts (`src/lib/ai/system-prompts.ts`)
-- Explicitly instructed the Gemini Sustainability Planner that Danish EPA evaluates LDPE, not HDPE.
-- Mandated that illustrative assumptions must never be presented as certified industry averages.
-- Reinforced container conversion limitations (stretch blow-molding and film extrusion excluded).
+### 3.3 Regression Tests Added (`tests/unit/impact-calculator.test.ts`)
+- **PET Bottle + PET Factor:** Verified valid calculation applying `WASTE_PET_BOTTLE_AVOIDED` ($0.044\,\text{kg CO}_2\text{e/item}$).
+- **HDPE Bag + HDPE Factor:** Verified valid calculation applying `WASTE_PLASTIC_BAG_AVOIDED` ($0.009\,\text{kg CO}_2\text{e/item}$).
+- **Mismatched Combinations Rejected:**
+  - `reusable_water_bottle` + `HDPE` -> Throws error with informative message.
+  - `reusable_shopping_bag` + `PET` -> Throws error with informative message.
+  - `composting_organic` + `PET` -> Throws error with informative message.
+- **Custom Mass Bounds Rejected:** Confirmed rejection of `0`, `-5`, `-0.01`, `NaN`, `Infinity`, `-Infinity`, `1001`, and `2500`.
+- **Default Masses Confirmed:** Confirmed that default illustrative masses remain **18.5 g** for PET bottle and **5.5 g** for HDPE bag when omitted.
+- **Schema-Level Validation Tested:** Confirmed that `WasteCalculationInputSchema.safeParse` rejects mismatched combinations and custom mass > 1000g.
 
 ---
 
@@ -111,7 +164,7 @@ Added guardrail regex patterns to `FORBIDDEN_AIR_QUALITY_CLAIMS`:
 
 | Gate | Command | Result | Details |
 |---|---|---|---|
-| **Unit & Integration Tests** | `npm run test` | ✅ **319 passed** | 30 test suites, 0 failures, 8 new Level 5.5 tests |
+| **Unit & Integration Tests** | `npm run test` | ✅ **323 passed** | 30 test suites, 0 failures, 12 new Level 5.5/5.5.1 regression tests |
 | **TypeScript Strict Checking** | `npm run typecheck` | ✅ **0 errors** | Strict type safety enforced across all modules |
 | **ESLint Quality & Web Vitals** | `npm run lint` | ✅ **0 warnings / errors** | Full compliance with Next.js rules |
 | **Production Build** | `npm run build` | ✅ **Completed** | All 11 static App Router routes compiled cleanly |
@@ -120,6 +173,9 @@ Added guardrail regex patterns to `FORBIDDEN_AIR_QUALITY_CLAIMS`:
 
 ## 5. Strict Scope Compliance
 
-- **Scope Adherence:** Only packaging mass provenance, configurability, and guardrails were modified.
+- **Scope Adherence:** Only packaging material factor integrity, bounds validation, and regression tests were modified.
 - **Modules Preserved:** Level 0–5.4 implementations (AQI ingestion, indoor air, daily routines, CEA electricity accounting, ARAI transport) remain completely intact and untouched.
-- **Strict Stop:** Level 6 has **NOT** been started.
+- **Commits:**
+  - Level 5.5 Commit: `1cb5a68` (`fix(level-5.5): finalize packaging mass provenance`)
+  - Level 5.5.1 Commit: `f270446` (`fix(level-5.5.1): enforce packaging material factor integrity`)
+- **Strict Stop:** Milestone complete. Level 6 has **NOT** been started.

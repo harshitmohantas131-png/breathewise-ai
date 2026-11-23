@@ -10,6 +10,7 @@ import {
   roundPrecision,
   isSafeNonNegativeNumber,
 } from "@/lib/impact/impact-calculator";
+import { WasteCalculationInputSchema } from "@/lib/validation/impact-schema";
 
 describe("Sustainable Impact Deterministic Calculation Engine", () => {
   // ==========================================================================
@@ -354,30 +355,133 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.assumptions.some((a) => a.includes("Assumed Product Material: HDPE"))).toBe(true);
     });
 
-    it("rejects non-positive, NaN, or non-finite customItemMassGrams", () => {
+    it("validates valid material-factor combinations (PET bottle + PET, HDPE bag + HDPE)", () => {
+      const bottleResult = calculateWasteImpact({
+        itemType: "reusable_water_bottle",
+        countAvoided: 10,
+        assumedMaterial: "PET",
+      });
+      expect(bottleResult.avoidedEmissionsKg).toBeCloseTo(0.44, 2);
+      expect(bottleResult.factorsUsed[0].id).toBe("WASTE_PET_BOTTLE_AVOIDED");
+
+      const bagResult = calculateWasteImpact({
+        itemType: "reusable_shopping_bag",
+        countAvoided: 10,
+        assumedMaterial: "HDPE",
+      });
+      expect(bagResult.avoidedEmissionsKg).toBeCloseTo(0.09, 2);
+      expect(bagResult.factorsUsed[0].id).toBe("WASTE_PLASTIC_BAG_AVOIDED");
+    });
+
+    it("rejects mismatched material combinations with clear validation errors", () => {
       expect(() =>
         calculateWasteImpact({
           itemType: "reusable_water_bottle",
           countAvoided: 10,
-          customItemMassGrams: -5,
+          assumedMaterial: "HDPE" as any,
         })
-      ).toThrowError(/Invalid customItemMassGrams/);
+      ).toThrowError(/Invalid material-factor combination.*reusable_water_bottle.*requires material 'PET'/);
 
       expect(() =>
         calculateWasteImpact({
-          itemType: "reusable_water_bottle",
+          itemType: "reusable_shopping_bag",
           countAvoided: 10,
-          customItemMassGrams: 0,
+          assumedMaterial: "PET" as any,
         })
-      ).toThrowError(/Invalid customItemMassGrams/);
+      ).toThrowError(/Invalid material-factor combination.*reusable_shopping_bag.*requires material 'HDPE'/);
 
       expect(() =>
         calculateWasteImpact({
-          itemType: "reusable_water_bottle",
+          itemType: "composting_organic",
           countAvoided: 10,
-          customItemMassGrams: NaN,
+          assumedMaterial: "PET" as any,
         })
-      ).toThrowError(/Invalid customItemMassGrams/);
+      ).toThrowError(/Invalid material-factor combination.*composting_organic.*does not accept plastic resin/);
+    });
+
+    it("confirms custom mass validation rejects zero, negative, NaN, Infinity and values above 1000g", () => {
+      const invalidMasses = [0, -5, -0.01, NaN, Infinity, -Infinity, 1001, 2500];
+
+      invalidMasses.forEach((badMass) => {
+        expect(() =>
+          calculateWasteImpact({
+            itemType: "reusable_water_bottle",
+            countAvoided: 10,
+            customItemMassGrams: badMass,
+          })
+        ).toThrowError(/Invalid customItemMassGrams/);
+      });
+    });
+
+    it("confirms default illustrative masses remain 18.5g PET and 5.5g HDPE when omitted", () => {
+      const bottle = calculateWasteImpact({
+        itemType: "reusable_water_bottle",
+        countAvoided: 1,
+      });
+      expect(bottle.avoidedEmissionsKg).toBeCloseTo(0.044, 3);
+      expect(bottle.assumptions.some((a) => a.includes("18.5g"))).toBe(true);
+
+      const bag = calculateWasteImpact({
+        itemType: "reusable_shopping_bag",
+        countAvoided: 1,
+      });
+      expect(bag.avoidedEmissionsKg).toBeCloseTo(0.009, 3);
+      expect(bag.assumptions.some((a) => a.includes("5.5g"))).toBe(true);
+    });
+
+    it("enforces schema-level validation for material-factor integrity and mass bounds", () => {
+      // Valid cases
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "reusable_water_bottle",
+          countAvoided: 5,
+          assumedMaterial: "PET",
+          customItemMassGrams: 20,
+        }).success
+      ).toBe(true);
+
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "reusable_shopping_bag",
+          countAvoided: 5,
+          assumedMaterial: "HDPE",
+          customItemMassGrams: 6,
+        }).success
+      ).toBe(true);
+
+      // Mismatched materials
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "reusable_water_bottle",
+          countAvoided: 5,
+          assumedMaterial: "HDPE",
+        }).success
+      ).toBe(false);
+
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "reusable_shopping_bag",
+          countAvoided: 5,
+          assumedMaterial: "PET",
+        }).success
+      ).toBe(false);
+
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "composting_organic",
+          countAvoided: 5,
+          assumedMaterial: "PET",
+        }).success
+      ).toBe(false);
+
+      // Mass > 1000g rejected
+      expect(
+        WasteCalculationInputSchema.safeParse({
+          itemType: "reusable_water_bottle",
+          countAvoided: 5,
+          customItemMassGrams: 1500,
+        }).success
+      ).toBe(false);
     });
   });
 
