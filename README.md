@@ -100,7 +100,8 @@ breathewise-ai/
 3. **Daily Routine & Commute Optimizer (`/daily-routine`)**: Schedule adjustments to avoid inversion spikes and adopt low-emission transit.
 4. **Indoor Air & Purifier Scheduling (`/indoor-air`)**: Smart HEPA runtimes and clean air ventilation window alerts.
 5. **Sustainable Impact & Emissions Ledger (`/sustainable-impact`)**: Empirical tracking of avoided grams of CO2 and reduced PM2.5 inhalation.
-6. **User Preferences & Health Profile (`/settings`)**: Health condition profiles (e.g. pediatric, asthma) for tailored alerts.
+6. **Community Air Quality Intelligence Foundation (`/community-insights`)**: Multi-neighborhood observation explorer, deterministic pollutant comparison engine, data provenance disclosure, and interactive Leaflet map foundation.
+7. **User Preferences & Health Profile (`/settings`)**: Health condition profiles (e.g. pediatric, asthma) for tailored alerts.
 
 ---
 
@@ -396,7 +397,43 @@ The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainabl
 
 ---
 
-## 11. Quality Baseline & Verification Scripts
+## 11. Community Air Quality Intelligence Foundation (Level 6.0 Implementation)
+
+Level 6.0 introduces a community-oriented air-quality intelligence foundation that allows users to explore available monitoring locations, compare observed pollution conditions, understand data coverage, and prepare for future community-level recommendations.
+
+### Key Architecture & Capabilities:
+- **Strict Monitoring Classification (`MonitoringClassification`):**
+  - Distinguishes physical reference stations (`physical_station`), indicative hyper-local sensors (`low_cost_sensor`), and numerical dispersion models (`modelled_coordinate`).
+  - **Scientific Integrity Rule:** OpenWeather coordinate queries evaluate gridded CAMS reanalysis models (~25 km resolution) and are strictly classified as `modelled_coordinate`. They are never misrepresented as physical monitoring hardware.
+- **Data Freshness Engine (`DataFreshnessStatus`):**
+  - Classifies observation telemetry as `fresh` (<60 min), `stale` (60–180 min), or `outdated` (>180 min) based on observation timestamps.
+- **Curated Location Registry (`src/lib/community/location-registry.ts`):**
+  - 7 NCR community locations: Anand Vihar, Central Delhi, Dwarka, Rohini, Okhla, Noida Sector 62, and Gurugram Cyber City.
+  - Transparent provenance metadata disclosing numerical simulation models, update frequency, and spatial grid limitations.
+- **Neighborhood Comparison Engine (`src/lib/community/comparison-engine.ts`):**
+  - Deterministic pollutant-by-pollutant delta calculations (absolute differences and percentage variance).
+  - Scale compatibility checks preventing invalid comparisons between distinct AQI standards (CPCB NAQI vs US EPA vs OpenWeather).
+  - Spatial and temporal alignment validation (flags differences between physical stations and modelled coordinates, or observations taken more than 60 minutes apart).
+  - Missing pollutant tracking to clearly disclose data coverage gaps.
+  - **Scientific Guardrails:**
+    - Explicitly prohibits aggregating incomplete community monitors into an "official" citywide AQI.
+    - Explicitly prohibits ranking neighborhoods as "safer" or "dangerous" to prevent misleading conclusions from sparse observational nodes.
+- **Community Air Quality API (`/api/community/air-quality`):**
+  - GET and POST handlers supporting multi-location queries and filtering.
+  - Rate limiting (30 requests/minute per client IP via `communityRateLimiter`).
+  - Strict 32 KB payload size limit (returns 413 `PAYLOAD_TOO_LARGE`).
+  - Resilient partial failure handling: if upstream provider queries fail for one location, the remaining locations resolve successfully while failed nodes report null readings.
+  - Cache policy: `Cache-Control: no-store, no-cache, must-revalidate` for fresh telemetry.
+- **Interactive Geospatial & Comparative UI (`/community-insights`):**
+  - Dedicated App Router page (`src/app/community-insights/page.tsx`).
+  - Multi-view switcher: Split View, Map Only, Table Only.
+  - Interactive Leaflet map with distinct visual markers (circles for modelled coordinates, squares for physical stations), AQI color bands, popups, and transparent legend.
+  - **No False Continuous Heatmaps:** Avoids deceptive continuous interpolation meshes that suggest micro-scale station coverage where only regional gridded estimates exist.
+  - Side-by-side comparative pollutant breakdown cards with prominent guardrail disclaimers.
+
+---
+
+## 12. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -405,7 +442,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 311 tests across 30 suites)
+# Unit & Integration Tests (Vitest - 348 tests across 33 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -414,7 +451,7 @@ npm run build
 
 ---
 
-## 12. Current Status & Next Steps
+## 13. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
@@ -430,7 +467,9 @@ npm run build
 - **Completed:** Level 5.2 (Final Carbon Accounting Consistency Audit: CEA Version 22.0 FY 2025–26 update to 0.675 kg CO2/kWh direct combustion CO2 classification, historical CEA scenarios, transport electricity recalculations at 0.675, EPA WARM v15 HDPE correction to 0.009 kg CO2e/bag based on -1.42 MTCO2E/ton current mix, geographic US boundary notice, removal of rigid numerical break-even claims, remote work commute travel boundary, and mandatory separation of accounting boundaries with category subtotals, 300 tests passing across 30 suites).
 - **Completed:** Level 5.3 (Final Factor Provenance & Scope 2 Boundary Audit: CEA generation-weighted average direct generation classification at busbars with explicit T&D loss exclusion disclosure, item mass provenance for 18.5g PET bottle and 5.5g HDPE carry bag with illustrative assumption classification, explicit finished-product conversion limitation excluding bottle blow-molding and film extrusion, AI anti-hallucination guards rejecting invalid boundary claims, 307 tests passing across 30 suites).
 - **Completed:** Level 5.4 (Final Scientific Provenance Correction: CEA Version 22.0 official values with OM: 0.963 tCO2/MWh, BM: 0.446 tCO2/MWh, CM: 0.705 tCO2/MWh, net generation basis, EPA WARM v15 avoided raw-material acquisition and manufacturing scope without false landfill/combustion credits, verified container conversion limitations without invented factors, strengthened item-mass provenance for 18.5g PET and 5.5g HDPE carry bag, 311 tests passing across 30 suites).
-- **Completed:** Level 5.5 (Packaging Mass Provenance Finalization: audit and correction of HDPE bag and PET bottle provenance; removed false Danish EPA attribution for 5.5g HDPE bag [noting Danish EPA 2018 evaluated LDPE 17.9g–29g]; removed EPA WARM/BMC attribution for 18.5g PET bottle; established 18.5g and 5.5g as explicitly selected illustrative project benchmarks without claiming external verification; ensured EPA WARM resin factors apply strictly to corresponding verified materials [PET to PET, HDPE to HDPE]; made item mass and material independently configurable in the calculation engine and schema; reinforced AI anti-hallucination guardrails against false source attributions and certified standard claims; 319 tests passing across 30 suites).
-- **Status:** Level 5.5 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 6.
+- **Completed:** Level 5.5 (Packaging Mass Provenance Finalization: audit and correction of HDPE bag and PET bottle provenance; removed false Danish EPA attribution for 5.5g HDPE bag; established 18.5g and 5.5g as explicitly selected illustrative project benchmarks; verified EPA WARM resin factors apply strictly to corresponding verified materials; made item mass and material independently configurable in the calculation engine and schema; reinforced AI anti-hallucination guardrails; 319 tests passing across 30 suites).
+- **Completed:** Level 5.5.1 (Final Factor Integrity: material-factor matching validation, custom mass constraints [0–1000g], 323 tests passing across 30 suites).
+- **Completed:** Level 6.0 (Community Air Quality Intelligence Foundation: strict monitoring classifications with gridded CAMS reanalysis model vs physical sensor distinction, data freshness engine, curated NCR location registry, deterministic neighborhood comparison engine, 32KB payload and 30 req/min rate-limited API route `/api/community/air-quality` with partial failure resilience, dedicated `/community-insights` page with interactive Leaflet map, split/map/table views, and scientific guardrails against false citywide aggregation or neighborhood safety rankings; 348 tests passing across 33 suites).
+- **Status:** Level 6.0 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 6.1.
 
 

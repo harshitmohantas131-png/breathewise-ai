@@ -46,6 +46,12 @@ export const siteConfig = {
       description: "Track your avoided emissions, clean commute miles, and community footprint.",
     },
     {
+      title: "Community Insights",
+      href: "/community-insights",
+      iconName: "Users",
+      description: "Community monitoring network, localized exposure, and neighborhood comparisons.",
+    },
+    {
       title: "Settings",
       href: "/settings",
       iconName: "Settings",

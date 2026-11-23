@@ -475,28 +475,81 @@ All factors originate from published institutional databases with audited accoun
 
 ---
 
-## 11. Testing Strategy
+## 11. Community Air Quality Intelligence Architecture (Level 6.0)
+
+Level 6.0 introduces the architectural foundation for community-scale air quality observation, multi-neighborhood comparison, and transparent sensor provenance.
+
+### 11.1 Monitoring Classification & Scientific Integrity
+Air quality measurement systems exhibit fundamentally different operational physics and error bounds. BreatheWiseAI enforces three distinct classifications:
+- `physical_station`: Fixed reference monitoring stations (e.g. CPCB Continuous Ambient Air Quality Monitoring Stations, US EPA Federal Reference Methods).
+- `low_cost_sensor`: Indicative local optical particle counters (e.g. PurpleAir, community monitors) subject to ambient humidity and particle composition artifacts.
+- `modelled_coordinate`: Atmospheric numerical simulation or satellite-assimilated reanalysis fields (e.g. Copernicus Atmosphere Monitoring Service CAMS via OpenWeather on a 0.25° grid).
+
+```
+   ┌─────────────────────────────────────────────────────────────────┐
+   │                  Monitoring Classification Boundary             │
+   └────────────────────────────────┬────────────────────────────────┘
+                                    │
+           ┌────────────────────────┼────────────────────────┐
+           ▼                        ▼                        ▼
+ ┌───────────────────┐    ┌───────────────────┐    ┌───────────────────┐
+ │ physical_station  │    │  low_cost_sensor  │    │modelled_coordinate│
+ │ Fixed reference   │    │ Indicative local  │    │ Numerical CAMS    │
+ │ monitor (CPCB/EPA)│    │ optical counters  │    │ reanalysis model  │
+ └───────────────────┘    └───────────────────┘    └───────────────────┘
+```
+
+**Scientific Integrity Guardrail:** Standard coordinate queries to the OpenWeather Air Pollution API sample a numerical reanalysis model smoothed across a 0.25° regional grid cell (~25 km resolution). The system strictly enforces the `modelled_coordinate` classification and prohibits misrepresenting gridded estimates as physical ground-station hardware.
+
+### 11.2 Neighborhood Comparison Engine (`src/lib/community/comparison-engine.ts`)
+The comparison engine deterministically computes differences between multiple neighborhood observations:
+- **Pollutant Deltas:** Absolute difference (`diff = locA - locB`) and relative percentage difference (`(locA - locB) / locB * 100`).
+- **Scale Compatibility Validation:** Flags comparisons between incompatible scales (e.g. Indian CPCB NAQI vs US EPA AQI vs OpenWeather qualitative 1–5 index).
+- **Measurement Methodology Consistency:** Evaluates whether compared nodes share identical measurement physics (e.g. warning when comparing a physical ground station against a gridded reanalysis model).
+- **Temporal Alignment Check:** Warns when timestamps between compared observations differ by more than 60 minutes.
+- **Coverage Transparency:** Explicitly enumerates missing or unmonitored pollutants per location.
+
+### 11.3 Community API Security & Resiliency (`/api/community/air-quality`)
+- **GET & POST Handlers:** Support location ID filtering, bounding queries, and full registry retrieval.
+- **Payload Limits:** 32 KB JSON request limit enforced via raw byte length checking (returns 413 `PAYLOAD_TOO_LARGE`).
+- **Rate Limiting:** Dedicated in-memory token-bucket limiter (`communityRateLimiter`) allowing 30 requests/minute per client IP (returns 429 `RATE_LIMITED` with `Retry-After`).
+- **Partial Failure Resilience:** When querying multiple upstream locations, network or provider failures for individual locations do not fail the overall request. Failed locations return `reading: null` with clear error metadata while valid locations return complete telemetry.
+- **Cache Policy:** `Cache-Control: no-store, no-cache, must-revalidate` to avoid serving outdated observations.
+
+### 11.4 Geospatial Map Foundation (`src/components/community/community-map.tsx`)
+- Built with dynamic client-only Leaflet rendering to preserve Next.js App Router SSR compatibility.
+- Uses distinct geometric marker icons (circular markers for `modelled_coordinate`, diamond/square markers for `physical_station`) styled according to CPCB/EPA AQI color standards.
+- **Prohibition on Continuous Heatmaps:** Prohibits interpolated continuous false heatmaps that create an illusion of hyper-local coverage across unmonitored terrain.
+- Interactive popups display neighborhood, coordinates, classification, provider, dominant pollutant, and individual pollutant concentrations.
+
+### 11.5 Public Health & Anti-Misinformation Guardrails
+1. **Prohibition on Citywide Aggregation:** Sparse or opportunistic community monitors cannot be averaged to represent an official citywide or regional AQI. Such aggregation is statistically invalid and legally reserved for designated environmental authorities.
+2. **Prohibition on Neighborhood Safety Ranking:** The engine strictly refuses to rank neighborhoods as "cleaner", "safer", or "more dangerous". Atmospheric conditions vary hourly based on localized wind, temperature inversions, and terrain, rendering static rankings deceptive.
+
+---
+
+## 12. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
    - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, CADR/ACH calculations, avoided carbon emissions, electricity and waste formulas).
    - Executed via Vitest with coverage reporting.
-   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, CADR calculator, indoor knowledge base, impact calculator, factor registry, action library, sustainability planner, and client state.
+   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, CADR calculator, indoor knowledge base, impact calculator, factor registry, action library, sustainability planner, client state, community schemas, and community comparison engine.
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
-   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
-   - Verifies rate limiting, payload-size limits, stale telemetry evaluation, and error mappings.
+   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`, `/api/community/air-quality`).
+   - Verifies rate limiting, payload-size limits, stale telemetry evaluation, partial failure resilience, and error mappings.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
 ---
 
-## 12. Deployment Strategy
+## 13. Deployment Strategy
 
 - **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 319 passing tests across 30 suites)
+  - `npm run test` (Vitest unit and integration suites - 348 passing tests across 33 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

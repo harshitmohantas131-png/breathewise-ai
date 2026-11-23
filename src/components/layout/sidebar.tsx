@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Home,
   Leaf,
+  Users,
   Settings,
   LucideIcon,
 } from "lucide-react";
@@ -20,6 +21,7 @@ const iconMap: Record<string, LucideIcon> = {
   CalendarDays,
   Home,
   Leaf,
+  Users,
   Settings,
 };
 

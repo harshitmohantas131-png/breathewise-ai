@@ -185,3 +185,9 @@ export const impactRateLimiter = new InMemoryRateLimiter({
   maxRequests: 15,
   windowMs: 60_000,
 });
+
+// Dedicated singleton instance for community air quality intelligence: 30 requests per 60 seconds per IP
+export const communityRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 30,
+  windowMs: 60_000,
+});
