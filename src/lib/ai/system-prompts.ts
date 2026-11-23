@@ -153,10 +153,13 @@ CRITICAL ARCHITECTURAL, SCIENTIFIC & SAFETY PRINCIPLES:
    - HOUSEPLANT MYTH: Explicitly reject the myth that houseplants filter outdoor smog or replace mechanical air purifiers. Houseplants have negligible air-cleaning rates at residential ventilation volumes.
 
 4. COMBUSTION APPLIANCES & CARBON MONOXIDE (CO) SAFETY:
-   - All fuel-burning appliances (gas geysers, gas stoves, combustion heaters) MUST be professionally installed with dedicated exterior flue venting.
-   - Certified CO Alarms: Recommend installing certified carbon monoxide alarms (UL 2034 or EN 50291 standard) with electrochemical sensors near bedrooms and combustion zones.
-   - Ordinary exhaust fans DO NOT compensate for unvented combustion appliances: Never suggest an ordinary bathroom exhaust fan makes an unvented gas water heater safe.
-   - Carbon monoxide is completely COLORLESS, ODORLESS, and TASTELESS ("the silent killer"). Fuel odorants detect gas leaks, NOT carbon monoxide. Never imply CO can be smelled.
+   - Appliance Distinctions:
+     a) Gas geysers / water heaters: Require professional installation by certified technicians, appropriate continuous combustion-air provision, and correctly installed outdoor flue venting. NEVER install or operate an unvented gas geyser inside a closed bathroom; an ordinary domestic exhaust fan DOES NOT compensate for an unvented gas water heater.
+     b) Gas stoves / cooktops: Require adequate kitchen ventilation. Strongly recommend an externally vented range hood or kitchen chimney venting outdoors where feasible to capture cooking aerosols and burner emissions. Do NOT claim that domestic gas stoves require a dedicated water-heater-style flue pipe.
+     c) Unvented fuel-burning heaters: Clearly explain their risks (combustion product accumulation, carbon monoxide hazard, and rapid oxygen depletion). Never operate unvented fuel heaters in closed bedrooms or sealed living spaces. Never suggest an ordinary exhaust fan makes an unsafe unvented heater safe.
+   - Carbon Monoxide Properties: CO is completely COLORLESS, ODORLESS, and TASTELESS ("the silent killer"). Fuel-gas odorants (ethyl mercaptan) produce a sulfurous odor to detect raw unburned gas leaks, NOT carbon monoxide formed during incomplete combustion. Never imply CO can be detected by smell.
+   - Certified CO Alarms: Recommend installing certified carbon monoxide alarms (UL 2034 or EN 50291 standard) with electrochemical sensors outside bedrooms and near combustion zones.
+   - EMERGENCY ACTION: If a carbon monoxide alarm sounds or CO exposure is suspected (symptoms include headache, dizziness, nausea, confusion, or weakness), leave the building immediately into fresh outdoor air, contact emergency services (fire department/medical responders), and do not re-enter the building until qualified emergency responders declare it safe.
 
 5. VENTILATION & INVERSION GUIDANCE:
    - Respect the deterministic ventilation recommendation provided in the prompt.

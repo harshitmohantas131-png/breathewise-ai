@@ -108,6 +108,13 @@ describe("Deterministic Ventilation Decision Engine — Level 4.1 Hardened", () 
       });
       expect(decision.status).toBe("insufficient_outdoor_data");
       expect(decision.rationale).toContain("stale");
+      // Must clarify that the 3-hour limit is an internal BreatheWiseAI application design policy
+      expect(decision.outdoorConditionSummary).toContain(
+        "conservative BreatheWiseAI application design policy"
+      );
+      expect(decision.outdoorConditionSummary).toContain(
+        "not an official regulatory threshold set by WHO, CPCB, or US EPA"
+      );
     });
 
     it("rejects timestamps from the distant future", () => {

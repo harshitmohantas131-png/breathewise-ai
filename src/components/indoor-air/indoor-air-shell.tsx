@@ -16,6 +16,7 @@ import {
   ROOM_PROTECTION_GUIDES,
   AIR_PURIFIER_EDUCATION,
   SCIENTIFIC_ATTRIBUTIONS,
+  CARBON_MONOXIDE_SAFETY,
 } from "@/lib/indoor/knowledge-base";
 import {
   HomeType,
@@ -716,6 +717,46 @@ export function IndoorAirShell() {
             <p className="leading-relaxed text-red-900">
               {purifierEdu.ozoneGeneratorWarning}
             </p>
+          </div>
+
+          {/* CARBON MONOXIDE (CO) SAFETY & EMERGENCY PROTOCOL */}
+          <div className="rounded-lg border-2 border-amber-500 bg-amber-50/60 p-4 text-xs text-amber-950 space-y-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-amber-700" />
+              <h5 className="font-bold text-amber-950 text-sm">
+                Combustion Appliance Safety & Carbon Monoxide (CO) Protocol
+              </h5>
+            </div>
+            <p className="leading-relaxed text-amber-900">
+              {CARBON_MONOXIDE_SAFETY.properties}{" "}
+              <span className="font-semibold text-amber-950">{CARBON_MONOXIDE_SAFETY.odorantClarification}</span>
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+              <div className="rounded border border-amber-200 bg-white p-2.5 space-y-1">
+                <span className="font-bold text-amber-950 block">Gas Water Heaters (Geysers)</span>
+                <span className="text-[11px] text-amber-900 leading-snug block">
+                  {CARBON_MONOXIDE_SAFETY.applianceDistinctions.gasWaterHeaters}
+                </span>
+              </div>
+              <div className="rounded border border-amber-200 bg-white p-2.5 space-y-1">
+                <span className="font-bold text-amber-950 block">Gas Stoves & Cooktops</span>
+                <span className="text-[11px] text-amber-900 leading-snug block">
+                  {CARBON_MONOXIDE_SAFETY.applianceDistinctions.gasStovesAndCooktops}
+                </span>
+              </div>
+              <div className="rounded border border-amber-200 bg-white p-2.5 space-y-1">
+                <span className="font-bold text-amber-950 block">Unvented Space Heaters</span>
+                <span className="text-[11px] text-amber-900 leading-snug block">
+                  {CARBON_MONOXIDE_SAFETY.applianceDistinctions.unventedCombustionHeaters}
+                </span>
+              </div>
+            </div>
+            <div className="rounded border border-red-300 bg-red-50 p-2.5 text-xs text-red-950">
+              <span className="font-bold text-red-900 block mb-0.5">Life-Safety Emergency Action:</span>
+              <p className="text-[11px] leading-relaxed text-red-900">
+                {CARBON_MONOXIDE_SAFETY.emergencyAction}
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>

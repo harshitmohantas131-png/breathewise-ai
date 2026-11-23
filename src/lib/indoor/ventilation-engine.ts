@@ -28,6 +28,9 @@ export const INDOOR_BUILDUP_WARNING =
 
 /**
  * Maximum allowable telemetry age (3 hours in milliseconds).
+ * NOTE: This 3-hour limit is a conservative BreatheWiseAI internal application design policy
+ * to avoid recommending window opening based on stale observations during rapid diurnal smog shifts.
+ * It is NOT an official regulatory standard or threshold set by WHO, CPCB, or US EPA.
  */
 export const DEFAULT_MAX_TELEMETRY_AGE_MS = 3 * 60 * 60 * 1000;
 
@@ -91,7 +94,7 @@ export function validateTelemetryFreshness(
     const ageHours = (ageMs / (60 * 60 * 1000)).toFixed(1);
     return {
       isValid: false,
-      reason: `Telemetry observation is stale (${ageHours} hours old; exceeds maximum freshness window of ${(maxAgeMs / 3600000).toFixed(0)} hours).`,
+      reason: `Telemetry observation is stale (${ageHours} hours old; exceeds BreatheWiseAI application freshness policy of ${(maxAgeMs / 3600000).toFixed(0)} hours. Note: this 3-hour limit is a conservative BreatheWiseAI application design policy to avoid acting on outdated telemetry during rapid winter smog shifts, not an official regulatory threshold set by WHO, CPCB, or US EPA).`,
     };
   }
 
