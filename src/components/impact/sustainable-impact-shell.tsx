@@ -236,7 +236,7 @@ export function SustainableImpactShell() {
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Theoretical life-cycle GHG reduction across selected activities.
+              Theoretical operational CO2 and life-cycle CO2e reductions across selected activities.
             </CardContent>
           </Card>
 
@@ -248,12 +248,12 @@ export function SustainableImpactShell() {
               </CardDescription>
               <CardTitle className="text-xl font-bold text-blue-950">
                 {impact && impact.transportationKgCO2e > 0
-                  ? `${impact.transportationKgCO2e.toFixed(2)} kg`
-                  : "0.00 kg"}
+                  ? `${impact.transportationKgCO2e.toFixed(2)} kg CO2`
+                  : "0.00 kg CO2"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Metro & active mobility vs. solo petrol passenger travel.
+              Metro & active transit operational emissions avoided per passenger-km.
             </CardContent>
           </Card>
 
@@ -265,12 +265,12 @@ export function SustainableImpactShell() {
               </CardDescription>
               <CardTitle className="text-xl font-bold text-amber-950">
                 {impact && impact.electricityKgCO2e > 0
-                  ? `${impact.electricityKgCO2e.toFixed(2)} kg`
-                  : "0.00 kg"}
+                  ? `${impact.electricityKgCO2e.toFixed(2)} kg CO2`
+                  : "0.00 kg CO2"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              AC 24°C setpoint & LED lighting vs. Indian grid CEA baseline.
+              AC setpoint & LED lighting Scope 2 socket emissions vs. CEA grid weighted average.
             </CardContent>
           </Card>
 
@@ -282,12 +282,12 @@ export function SustainableImpactShell() {
               </CardDescription>
               <CardTitle className="text-xl font-bold text-emerald-950">
                 {impact && impact.wasteKgCO2e > 0
-                  ? `${impact.wasteKgCO2e.toFixed(2)} kg`
-                  : "0.00 kg"}
+                  ? `${impact.wasteKgCO2e.toFixed(2)} kg CO2e`
+                  : "0.00 kg CO2e"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Single-use packaging diverted using EPA WARM life-cycle factors.
+              Single-use packaging diverted using EPA WARM v15 cradle-to-grave factors.
             </CardContent>
           </Card>
         </div>
@@ -722,12 +722,12 @@ export function SustainableImpactShell() {
                       }
                       className="w-full text-xs rounded border border-border p-2 bg-white"
                     >
-                      <option value="metro_transit">Electric Metro Rail (DMRC: 19 g CO2e/km)</option>
-                      <option value="city_bus">Municipal City Bus (CNG/EV blend: 45 g CO2e/km)</option>
-                      <option value="electric_2w">Electric Two-Wheeler (EV Scooter: 25 g CO2e/km)</option>
-                      <option value="carpool_2p">Carpooling (2 Occupants: 71 g CO2/km)</option>
-                      <option value="active_mobility">Active Walking / Bicycling (0 g CO2/km)</option>
-                      <option value="remote_work">Remote Work / Telecommute (0 g CO2/km)</option>
+                      <option value="metro_transit">Electric Metro Rail (DMRC: 19 g CO2/p-km)</option>
+                      <option value="city_bus">Municipal City Bus (CNG fleet: 45 g CO2/p-km)</option>
+                      <option value="electric_2w">Electric Two-Wheeler (EV Scooter: 25 g CO2/km)</option>
+                      <option value="carpool_2p">Carpooling (2 Occupants: 71 g CO2/p-km)</option>
+                      <option value="active_mobility">Active Walking / Bicycling (0 g CO2/km direct tailpipe)</option>
+                      <option value="remote_work">Remote Work / Telecommute (0 g CO2/km direct tailpipe)</option>
                     </select>
                   </div>
                 </div>
@@ -800,7 +800,7 @@ export function SustainableImpactShell() {
                       className="w-full text-xs rounded border border-border p-2 bg-white"
                     />
                     <span className="text-[11px] text-muted-foreground">
-                      Tip: Raising AC thermostat from 20°C to 24°C saves ~45 kWh/month. Replacing 5 incandescent bulbs with LEDs saves ~20 kWh/month.
+                      Tip: Raising AC thermostat from 20°C to 24°C saves ~6%/°C (~45 kWh/month engineering estimate; varies by room insulation and climate). Replacing 5 incandescent bulbs with LEDs saves ~20-38 kWh/month.
                     </span>
                   </div>
 
@@ -809,7 +809,7 @@ export function SustainableImpactShell() {
                       Applicable Grid Emission Factor
                     </label>
                     <div className="p-2.5 rounded bg-white border border-border text-xs text-charcoal-800">
-                      <span className="font-semibold">0.716 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v20.0)
+                      <span className="font-semibold">0.716 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v20.0, Weighted Average including RES for FY 2022-23)
                     </div>
                   </div>
                 </div>
@@ -879,10 +879,10 @@ export function SustainableImpactShell() {
                       className="w-full text-xs rounded border border-border p-2 bg-white"
                     >
                       <option value="reusable_water_bottle">
-                        Single-Use 500ml PET Water Bottles (0.0828 kg CO2e / bottle)
+                        Single-Use 500ml PET Water Bottles (0.044 kg CO2e / bottle, 18.5g EPA WARM v15)
                       </option>
                       <option value="reusable_shopping_bag">
-                        Single-Use HDPE Plastic Carry Bags (0.0158 kg CO2e / bag)
+                        Single-Use HDPE Plastic Carry Bags (0.010 kg CO2e / bag, 5.5g EPA WARM v15)
                       </option>
                       <option value="composting_organic">
                         Kitchen Organic Scraps Composting (Qualitative Methane Prevention)

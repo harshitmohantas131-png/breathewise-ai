@@ -39,8 +39,21 @@ export type EmissionUnit =
   | "kg CO2/km"
   | "g CO2/km"
   | "kg CO2e/km"
+  | "kg CO2/kWh"
   | "kg CO2e/kWh"
   | "kg CO2e/item";
+
+export type AccountingScope =
+  | "operational_direct" // Scope 1 direct combustion (tailpipe/burners)
+  | "operational_indirect_grid" // Scope 2 electricity consumption
+  | "operational_total" // Operational Scope 1 + Scope 2 (Well-to-Wheel operational)
+  | "lifecycle_cradle_to_grave"; // Full LCA (materials, manufacturing, use, end-of-life)
+
+export type FunctionalUnit =
+  | "vehicle_km"
+  | "passenger_km"
+  | "kwh_consumed"
+  | "item_source_reduced";
 
 export interface EmissionFactorSource {
   id: string;
@@ -61,6 +74,12 @@ export interface EmissionFactorEntry {
   source: EmissionFactorSource;
   isIllustrative: boolean;
   assumptions: string[];
+  accountingScope?: AccountingScope;
+  functionalUnit?: FunctionalUnit;
+  financialYear?: string;
+  version?: string;
+  methodologyClassification?: string;
+  occupancyDefault?: number;
 }
 
 export interface SustainableAction {

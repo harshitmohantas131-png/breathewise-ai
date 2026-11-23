@@ -37,10 +37,10 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
   const originalEnv = process.env;
 
   const sampleImpact: TotalImpactCalculationResult = {
-    totalAvoidedKgCO2e: 43.1,
+    totalAvoidedKgCO2e: 42.33,
     transportationKgCO2e: 9.23,
     electricityKgCO2e: 32.22,
-    wasteKgCO2e: 1.66,
+    wasteKgCO2e: 0.88,
     actionsCalculatedCount: 3,
     qualitativeActionsCount: 1,
     individualResults: [],
@@ -160,6 +160,28 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       expect(check.valid).toBe(false);
       expect(check.violations.some((v) => v.includes("distinctionNote fails"))).toBe(true);
     });
+
+    it("rejects plans asserting that cycling or walking has zero lifecycle emissions", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "Bicycling has zero lifecycle emissions and solves city travel without any embodied impact.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming 0.716 is the operating margin factor", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "Electricity is calculated because the operating margin factor is 0.716 kg CO2/kWh.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
   });
 
   // ==========================================================================
@@ -224,7 +246,7 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
         deterministicImpact: sampleImpact,
       });
 
-      expect(plan.summary).toContain("43.10 kg CO2e");
+      expect(plan.summary).toContain("42.33 kg CO2e");
       expect(plan.quickWins.length).toBeGreaterThanOrEqual(2);
       expect(plan.longTermHabits.length).toBeGreaterThanOrEqual(2);
       expect(plan.distinctionNote).toContain("Important distinction");

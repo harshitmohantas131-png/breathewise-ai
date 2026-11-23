@@ -30,11 +30,13 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Adopt a hybrid commute: take the metro on 2 to 3 weekdays to start.",
     ],
     environmentalRationale:
-      "Electric metro rail emits ~19 g CO2e per passenger-km compared to ~142 g CO2/km for solo petrol cars, saving >85% of commute emissions per kilometer.",
+      "Electric metro rail emits ~19 g CO2 per passenger-km compared to ~142 g CO2 per passenger-km for solo petrol cars, saving >85% of commute operational emissions per kilometer.",
     effortLevel: "medium",
     assumptions: [
       "Average daily one-way commute of 15 km.",
-      "Electrified rolling stock drawing power from the regional grid.",
+      "Electrified rolling stock drawing traction power evaluated at CEA national grid weighted average factor (0.716 kg CO2/kWh).",
+      "Functional unit: passenger-km (p-km).",
+      "Gas basis: CO2.",
     ],
     hasCalculableImpact: true,
     calculationType: "transportation",
@@ -64,7 +66,8 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     effortLevel: "low",
     assumptions: [
       "Trip distance between 1 and 3 km.",
-      "Direct tailpipe emissions for walking and cycling are 0 g CO2/km.",
+      "Direct operational tailpipe emissions for walking and cycling are 0 g CO2/km.",
+      "CRITICAL SCIENTIFIC QUALIFICATION: Active mobility has zero direct operational tailpipe emissions, but does not have zero lifecycle emissions (bicycle manufacturing, maintenance, and dietary caloric replenishment produce lifecycle greenhouse gases).",
     ],
     hasCalculableImpact: true,
     calculationType: "transportation",
@@ -87,11 +90,13 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Utilize office carpool groups or verified corporate transit channels.",
     ],
     environmentalRationale:
-      "Doubling vehicle occupancy from 1 to 2 commuters cuts per-capita vehicular emissions by 50% for every shared kilometer.",
+      "Doubling vehicle occupancy from 1 to 2 commuters cuts per-capita vehicular emissions by 50% from 142 g CO2/km to 71 g CO2/p-km for every shared kilometer.",
     effortLevel: "medium",
     assumptions: [
       "Average passenger vehicle occupancy increases from 1 to 2 persons.",
       "Petrol compact car baseline (142 g CO2/km).",
+      "Functional unit: passenger-km (p-km).",
+      "Gas basis: CO2.",
     ],
     hasCalculableImpact: true,
     calculationType: "transportation",
@@ -139,12 +144,12 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Clean air conditioner filters fortnightly to maintain optimum airflow.",
     ],
     environmentalRationale:
-      "Bureau of Energy Efficiency (BEE) data proves each 1°C increase in AC setpoint saves ~6% compressor electricity. Raising from 20°C to 24°C cuts energy by up to 24%.",
+      "Bureau of Energy Efficiency (BEE) data indicates each 1°C increase in AC setpoint saves an estimated ~6% compressor electricity as an engineering guideline. Actual savings depend on outdoor weather, room volume, building envelope insulation, and inverter modulation.",
     effortLevel: "low",
     assumptions: [
       "1.5-ton 3-star split AC operating 8 hours per day in summer.",
-      "Electricity reduction of ~1.2 to 2.4 kWh per day.",
-      "Indian grid factor: 0.716 kg CO2/kWh.",
+      "Electricity reduction of ~1.2 to 2.4 kWh per day (confirmed monthly savings vary by room insulation and ambient conditions).",
+      "Indian grid factor: 0.716 kg CO2/kWh (CEA Version 20.0 Weighted Average Grid Emission Rate including RES, FY 2022-23).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
@@ -165,11 +170,12 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Choose BEE-star labeled fixtures with power factor > 0.9.",
     ],
     environmentalRationale:
-      "A 9W LED provides equivalent luminous flux to a 60W incandescent lamp, delivering an 85% reduction in electricity consumption per operating hour.",
+      "A 9W LED provides equivalent luminous flux to a 60W incandescent lamp, delivering a transparent 51W power reduction (85% reduction) per operating fixture.",
     effortLevel: "low",
     assumptions: [
-      "5 lamps operated 5 hours per day.",
-      "Average savings of ~51W per fixture replaced (0.255 kWh/day).",
+      "Transparent engineering formula: (60W - 9W) * hours/day * days/month * lamps / 1000 W/kW.",
+      "5 lamps operated 5 hours per day saves ~0.255 kWh/day (~38 kWh/month; ~20 kWh/month for 3 fixtures).",
+      "Indian grid factor: 0.716 kg CO2/kWh (CEA Weighted Average Grid Emission Rate including RES).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
@@ -241,11 +247,12 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Clean thoroughly with warm soapy water and a bottle brush daily.",
     ],
     environmentalRationale:
-      "A 500ml single-use PET bottle represents ~0.0828 kg CO2e in life-cycle petroleum extraction, injection molding, logistics, and incineration.",
+      "A standard 18.5g 500ml single-use PET bottle represents ~0.044 kg CO2e in cradle-to-grave emissions based on US EPA WARM v15 (-2.17 MTCO2E/ton = 2.392 kg CO2e/kg PET).",
     effortLevel: "low",
     assumptions: [
       "Avoids ~20 single-use bottles per month for an active urban commuter.",
-      "LCA based on US EPA WARM v15 packaging factors.",
+      "LCA based on US EPA WARM v15 packaging source reduction factors (0.0185 kg * 2.392 kg CO2e/kg = 0.044 kg CO2e/bottle).",
+      "CRITICAL REUSABLE PRODUCT QUALIFICATION: Reusable stainless steel bottles carry an embodied manufacturing footprint (~1.5–3.0 kg CO2e) and require >50 reuses to break even against disposable bottles.",
     ],
     hasCalculableImpact: true,
     calculationType: "waste",
@@ -266,11 +273,12 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Wash fabric bags periodically for hygienic produce carrying.",
     ],
     environmentalRationale:
-      "Single-use plastic bags choke urban storm drains, persist in waterways, and generate life-cycle cradle-to-grave greenhouse emissions of ~0.0158 kg CO2e each.",
+      "Single-use 15-micron HDPE carry bags choke urban storm drains, persist in waterways, and generate cradle-to-grave emissions of ~0.010 kg CO2e each for a standard 5.5g bag.",
     effortLevel: "low",
     assumptions: [
       "Avoids ~15 plastic carry bags per month.",
-      "Based on UNEP LCA single-use plastic bag meta-study.",
+      "LCA based on US EPA WARM v15 packaging source reduction factors (0.0055 kg * 1.852 kg CO2e/kg = 0.010 kg CO2e/bag).",
+      "CRITICAL REUSABLE TOTE QUALIFICATION: Reusable cotton/jute tote bags require significant agricultural and manufacturing energy (>100 reuses required to break even vs thin HDPE film).",
     ],
     hasCalculableImpact: true,
     calculationType: "waste",

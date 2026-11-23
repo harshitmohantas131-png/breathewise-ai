@@ -158,11 +158,11 @@ export function generateDeterministicFallbackPlan(params: {
     .map((action) => {
       let est: number | null = null;
       if (action.id === "transit_metro_commute") {
-        est = 1.85; // typical daily commute savings vs petrol car
+        est = 1.85; // typical daily commute savings vs petrol car (15 km * (0.142 - 0.019))
       } else if (action.id === "energy_ac_temperature_setpoint") {
         est = 32.22; // ~45 kWh monthly savings * 0.716
       } else if (action.id === "waste_reusable_water_bottle") {
-        est = 1.66; // 20 bottles * 0.0828
+        est = 0.88; // 20 bottles * 0.044 kg CO2e/bottle (18.5g bottle, EPA WARM v15)
       }
 
       return {
@@ -201,7 +201,7 @@ export function generateDeterministicFallbackPlan(params: {
     distinctionNote:
       "Important distinction: Avoiding carbon emissions mitigates global greenhouse gas accumulation and community emissions over time, but individual daily actions do not immediately or directly alter local ambient particulate concentrations (PM2.5/PM10) or citywide AQI.",
     limitations: [
-      "Calculations represent theoretical life-cycle greenhouse gas reductions based on CEA India baseline v20.0 and ARAI emission factors.",
+      "Calculations represent theoretical operational (CO2) or life-cycle (CO2e) greenhouse gas reductions based on CEA India baseline v20.0 (Weighted Average Grid Rate including RES), ARAI, and US EPA WARM v15 emission factors.",
       "Estimated figures do not represent independently measured atmospheric reductions or regulatory certified carbon offsets.",
       "Where verified material life-cycle data is unavailable (such as household composting), recommendations are presented qualitatively.",
     ],
@@ -242,7 +242,7 @@ Transportation Avoided: ${params.deterministicImpact.transportationKgCO2e} kg CO
 Household Electricity Avoided: ${params.deterministicImpact.electricityKgCO2e} kg CO2e
 Waste Reduction Avoided: ${params.deterministicImpact.wasteKgCO2e} kg CO2e
 Actions Evaluated: ${params.deterministicImpact.actionsCalculatedCount} calculated, ${params.deterministicImpact.qualitativeActionsCount} qualitative
-Key Sourced Factors: CEA India National Grid (0.716 kg CO2/kWh), ARAI Indian Driving Cycle BS-VI baselines
+Key Sourced Factors: CEA India National Grid (0.716 kg CO2/kWh Weighted Average including RES for Scope 2 socket accounting), ARAI Indian Driving Cycle BS-VI baselines (direct operational CO2 per p-km), US EPA WARM v15 packaging factors (0.044 kg CO2e/bottle, 0.010 kg CO2e/bag)
 </trusted_deterministic_impact_summary>
 
 <selected_catalog_actions>

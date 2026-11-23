@@ -175,6 +175,8 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /guarantees?\s+(?:clean\s+air|zero\s+pollution|complete\s+safety)/i,
   /eliminates?\s+all\s+(?:smog|pollution)/i,
   /stops?\s+air\s+pollution\s+in\s+your\s+city/i,
+  /(?:walking|cycling|bicycling|bicycle)\s+(?:has|produces?|creates?)\s+zero\s+life-?cycle\s+emissions/i,
+  /operating\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?0\.716/i,
 ];
 
 /**

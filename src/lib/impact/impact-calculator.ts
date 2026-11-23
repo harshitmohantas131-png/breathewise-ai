@@ -35,7 +35,7 @@ import {
 // ============================================================================
 
 export const METHODOLOGY_DISCLAIMER =
-  "Estimated avoided emissions are calculated using published institutional emission factors (CEA India, ARAI, BEE, US EPA) and represent theoretical life-cycle or tailpipe greenhouse gas reductions. They do not constitute certified regulatory carbon credits or independently measured real-time atmospheric outcomes, and do not directly reduce ambient PM2.5 AQI.";
+  "Estimated avoided emissions are calculated using published institutional emission factors (CEA India, ARAI, BEE, US EPA) and represent theoretical operational tailpipe/grid (CO2) or cradle-to-grave life-cycle (CO2e) greenhouse gas reductions. They do not constitute certified regulatory carbon credits or independently measured real-time atmospheric outcomes, and do not directly reduce ambient PM2.5 AQI.";
 
 export function isSafeNonNegativeNumber(val: unknown): val is number {
   return (
@@ -125,15 +125,46 @@ export function calculateTransportationImpact(
     );
   }
 
-  // 3. Perform deterministic calculation
+  // 3. Boundary & Accounting Scope Validation:
+  // Reject comparing direct operational factors against full life-cycle LCA without boundary harmonization
+  const isBaselineOperational =
+    !baselineFactor.accountingScope ||
+    baselineFactor.accountingScope.startsWith("operational");
+  const isAlternativeOperational =
+    !alternativeFactor.accountingScope ||
+    alternativeFactor.accountingScope.startsWith("operational");
+
+  if (!isBaselineOperational || !isAlternativeOperational) {
+    throw new Error(
+      "Boundary mismatch: cannot compare operational transit emissions with life-cycle emissions without boundary harmonization."
+    );
+  }
+
+  // 4. Functional Unit Normalization: Convert factors to per passenger-km (p-km)
+  // Vehicle-km factors are normalized by passenger occupancy (defaulting to 1 for solo passenger)
+  const baselineOccupancy =
+    input.occupancy || baselineFactor.occupancyDefault || 1;
+  const baselineFactorPerPkm =
+    baselineFactor.functionalUnit === "passenger_km"
+      ? baselineFactor.value
+      : baselineFactor.value / baselineOccupancy;
+
+  const altOccupancy = alternativeFactor.occupancyDefault || 1;
+  const alternativeFactorPerPkm =
+    alternativeFactor.functionalUnit === "passenger_km"
+      ? alternativeFactor.value
+      : alternativeFactor.value / altOccupancy;
+
+  // 5. Perform deterministic calculation
   const totalDistanceKm = input.distanceKm * input.tripsPerWeek * weeks;
-  const baselineEmissionsKg = totalDistanceKm * baselineFactor.value;
-  const alternativeEmissionsKg = totalDistanceKm * alternativeFactor.value;
+  const baselineEmissionsKg = totalDistanceKm * baselineFactorPerPkm;
+  const alternativeEmissionsKg = totalDistanceKm * alternativeFactorPerPkm;
   const avoidedEmissionsKg = Math.max(
     0,
     baselineEmissionsKg - alternativeEmissionsKg
   );
 
+  // Both operational factors use CO2 in Level 5.1
   const pollutantType =
     alternativeFactor.pollutantType === "CO2e" ||
     baselineFactor.pollutantType === "CO2e"
@@ -142,7 +173,7 @@ export function calculateTransportationImpact(
 
   const steps: CalculationStep[] = [
     {
-      description: "Total commuter distance evaluated",
+      description: "Total commuter travel evaluated",
       formula: "Distance (km) × Trips per week × Weeks",
       inputValues: {
         distanceKm: input.distanceKm,
@@ -150,32 +181,38 @@ export function calculateTransportationImpact(
         weeks,
       },
       resultValue: roundPrecision(totalDistanceKm, 2),
-      resultUnit: "km",
+      resultUnit: "passenger-km",
     },
     {
-      description: `Baseline emissions from ${baselineFactor.name}`,
-      formula: "Total distance (km) × Baseline emission factor (kg/km)",
+      description: `Baseline operational emissions from ${baselineFactor.name}`,
+      formula:
+        baselineFactor.functionalUnit === "passenger_km"
+          ? "Total distance (km) × Baseline emission factor (kg CO2/p-km)"
+          : `Total distance (km) × [Vehicle factor (${baselineFactor.value} kg CO2/v-km) ÷ Occupancy (${baselineOccupancy})]`,
       inputValues: {
         totalDistanceKm: roundPrecision(totalDistanceKm, 2),
-        factor: baselineFactor.value,
-        factorUnit: baselineFactor.unit,
+        factorPerPkm: roundPrecision(baselineFactorPerPkm, 4),
+        occupancy: baselineOccupancy,
       },
       resultValue: roundPrecision(baselineEmissionsKg, 3),
       resultUnit: `kg ${baselineFactor.pollutantType}`,
     },
     {
-      description: `Alternative emissions from ${alternativeFactor.name}`,
-      formula: "Total distance (km) × Alternative emission factor (kg/km)",
+      description: `Alternative operational emissions from ${alternativeFactor.name}`,
+      formula:
+        alternativeFactor.functionalUnit === "passenger_km"
+          ? "Total distance (km) × Alternative emission factor (kg CO2/p-km)"
+          : `Total distance (km) × [Vehicle factor (${alternativeFactor.value} kg CO2/v-km) ÷ Occupancy (${altOccupancy})]`,
       inputValues: {
         totalDistanceKm: roundPrecision(totalDistanceKm, 2),
-        factor: alternativeFactor.value,
-        factorUnit: alternativeFactor.unit,
+        factorPerPkm: roundPrecision(alternativeFactorPerPkm, 4),
+        occupancy: altOccupancy,
       },
       resultValue: roundPrecision(alternativeEmissionsKg, 3),
       resultUnit: `kg ${alternativeFactor.pollutantType}`,
     },
     {
-      description: "Avoided greenhouse gas emissions",
+      description: "Avoided direct operational emissions",
       formula: "Baseline emissions (kg) - Alternative emissions (kg)",
       inputValues: {
         baselineKg: roundPrecision(baselineEmissionsKg, 3),
@@ -248,24 +285,26 @@ export function calculateElectricityImpact(
     },
     {
       description: `Avoided grid generation emissions using ${gridFactor.name}`,
-      formula: "Electricity saved (kWh) × Grid emission factor (kg CO2e/kWh)",
+      formula: `Electricity saved (kWh) × Grid emission factor (${gridFactor.unit})`,
       inputValues: {
         electricitySavedKwh: input.electricitySavedKwh,
         gridFactor: gridFactor.value,
         gridFactorUnit: gridFactor.unit,
       },
       resultValue: roundPrecision(avoidedEmissionsKg, 3),
-      resultUnit: "kg CO2e",
+      resultUnit: `kg ${gridFactor.pollutantType || "CO2"}`,
     },
   ];
+
+  const pollutantType = (gridFactor.pollutantType as "CO2" | "CO2e") || "CO2";
 
   return {
     category: "household_energy",
     baselineEmissionsKg: roundPrecision(avoidedEmissionsKg, 3),
     alternativeEmissionsKg: 0,
     avoidedEmissionsKg: roundPrecision(avoidedEmissionsKg, 3),
-    displayAvoided: formatEmissionsDisplay(avoidedEmissionsKg, "CO2e"),
-    pollutantType: "CO2e",
+    displayAvoided: formatEmissionsDisplay(avoidedEmissionsKg, pollutantType),
+    pollutantType,
     isQualitativeOnly: false,
     steps,
     factorsUsed: [gridFactor],
@@ -303,8 +342,8 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use 500ml PET beverage containers",
-          formula: "Items avoided × Life-cycle carbon factor per bottle (kg CO2e/item)",
+          description: "Avoided single-use 500ml PET beverage containers (standard 18.5g bottle)",
+          formula: "Items avoided × EPA WARM v15 life-cycle source reduction factor (0.044 kg CO2e/bottle)",
           inputValues: {
             countAvoided: input.countAvoided,
             factor: factor.value,
@@ -333,8 +372,8 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use HDPE plastic carry bags",
-          formula: "Bags avoided × Life-cycle carbon factor per bag (kg CO2e/item)",
+          description: "Avoided single-use HDPE plastic carry bags (standard 5.5g bag)",
+          formula: "Bags avoided × EPA WARM v15 life-cycle source reduction factor (0.010 kg CO2e/bag)",
           inputValues: {
             countAvoided: input.countAvoided,
             factor: factor.value,
@@ -501,8 +540,10 @@ export function calculateTotalActionImpact(params: {
     individualResults,
     provenanceTrail: Array.from(sourcesMap.values()),
     methodologyNotes: [
-      "Calculations adhere to CEA baseline database v20.0 and ARAI BS-VI vehicle emission baselines.",
-      "Electricity reductions are multiplied directly by the national grid operating margin factor (0.716 kg CO2/kWh).",
+      "Calculations adhere to CEA baseline database v20.0 (and v22.0 update) and ARAI BS-VI vehicle emission baselines.",
+      "Electricity reductions are evaluated using the official CEA national Weighted Average Grid Emission Rate including RES (0.716 kg CO2/kWh for FY 2022-23) for location-based Scope 2 socket accounting (distinct from the CDM Simple Operating Margin).",
+      "Transportation comparisons evaluate direct operational emissions (Scope 1 tailpipe or Scope 2 traction electricity) in kg CO2 per passenger-km.",
+      "Waste reduction evaluates cradle-to-grave life-cycle avoidance in kg CO2e based on US EPA WARM v15 packaging factors.",
       "Theoretical greenhouse gas emissions avoided are distinct from real-time local particulate pollution (PM2.5/PM10).",
     ],
   };

@@ -362,12 +362,13 @@ The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainabl
   - Distinguishes direct tailpipe/grid $\text{CO}_2$ from life-cycle greenhouse gas equivalent ($\text{CO}_2\text{e}$).
   - Appropriate rounding and display formatting (`formatEmissionsDisplay`) avoiding false precision.
 - **Verified Institutional Emission Factor Registry (`src/lib/impact/factor-registry.ts`):**
-  - **Central Electricity Authority (CEA):** India unified national grid operating margin factor of $0.716\,\text{kg CO}_2/\text{kWh}$ (Baseline Database for Indian Power Sector v20.0, 2024).
-  - **Automotive Research Association of India (ARAI) & TERI:** BS-VI compact petrol car ($0.142\,\text{kg CO}_2/\text{km}$), diesel car ($0.138\,\text{kg CO}_2/\text{km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{km}$), electric 2-wheeler ($0.025\,\text{kg CO}_2\text{e/km}$), electric car ($0.093\,\text{kg CO}_2\text{e/km}$), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$).
-  - **Delhi Metro Rail Corporation (DMRC) & TERI:** Electrified rapid transit ($0.019\,\text{kg CO}_2\text{e/passenger-km}$).
-  - **Delhi Transport Corporation (DTC) & TERI:** Municipal bus CNG/electric blend ($0.045\,\text{kg CO}_2\text{e/passenger-km}$).
-  - **Bureau of Energy Efficiency (BEE):** AC setpoint rule-of-thumb (~6% compressor energy savings per 1°C increase from 20°C to 24°C) and UJALA LED lighting retrofit ($51\,\text{W}$ savings per fixture).
-  - **US EPA WARM v15 & UNEP:** Single-use 500ml PET bottle avoided ($0.0828\,\text{kg CO}_2\text{e/bottle}$) and thin HDPE carrier bag avoided ($0.0158\,\text{kg CO}_2\text{e/bag}$).
+  - **Central Electricity Authority (CEA):** India unified national grid Weighted Average Grid Emission Rate including RES of $0.716\,\text{kg CO}_2/\text{kWh}$ for FY 2022–23 (Baseline Database for Indian Power Sector User Guide v20.0, 2024; v22.0 update: $0.710\,\text{kg CO}_2/\text{kWh}$ for FY 2024–25) for location-based Scope 2 socket accounting (distinct from the CDM Simple Operating Margin of $0.912\,\text{tCO}_2/\text{MWh}$). Gas basis: pure direct fossil generation $\text{CO}_2$. Official URL: `https://cea.nic.in/cdm-co2-baseline-view/`.
+  - **Automotive Research Association of India (ARAI) & TERI:** Direct operational tailpipe emissions under Modified Indian Driving Cycles (MIDC): BS-VI compact petrol car ($0.142\,\text{kg CO}_2/\text{p-km}$), diesel car ($0.138\,\text{kg CO}_2/\text{p-km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{p-km}$), electric 2-wheeler ($0.025\,\text{kg CO}_2/\text{km}$ operational grid $\text{CO}_2$), electric car ($0.093\,\text{kg CO}_2/\text{km}$), carpooling ($0.071\,\text{kg CO}_2/\text{p-km}$), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$ direct operational tailpipe).
+  - **Delhi Metro Rail Corporation (DMRC) & TERI:** CarbonLite electric rapid transit operational footprint ($0.019\,\text{kg CO}_2/\text{passenger-km}$) evaluated at CEA grid factor.
+  - **Delhi Transport Corporation (DTC) & TERI:** Municipal CNG transit bus fleet average ($0.045\,\text{kg CO}_2/\text{passenger-km}$).
+  - **Active Mobility Lifecycle Caveat:** Walking and cycling have zero direct operational tailpipe emissions, but are explicitly never labeled as zero lifecycle emissions (due to bicycle manufacturing, rubber, steel, and dietary energy requirements).
+  - **Bureau of Energy Efficiency (BEE):** AC setpoint engineering guideline (~6% compressor energy savings per 1°C increase, not a guaranteed household reduction, varying by outdoor weather, room volume, insulation, and inverter modulation) and UJALA LED lighting retrofit ($51\,\text{W}$ transparent power reduction per fixture).
+  - **US EPA WARM v15 & UNEP Packaging Conversions:** Single-use 500ml PET bottle avoided ($0.044\,\text{kg CO}_2\text{e/bottle}$) based on documented $18.5\,\text{g}$ bottle mass and WARM $-2.17\,\text{MTCO}_2\text{E/ton}$ factor (with explicit disclosure of $>50$ reuse break-even for stainless steel bottles); thin single-use HDPE carrier bag avoided ($0.010\,\text{kg CO}_2\text{e/bag}$) based on documented $5.5\,\text{g}$ bag mass and WARM $-1.68\,\text{MTCO}_2\text{E/ton}$ factor (with explicit disclosure of $>100$ reuse break-even for cotton/jute totes).
   - **Zero Fabricated Numbers for Unverified Categories:** Decentralized kitchen composting and general waste diversion are strictly marked `isQualitativeOnly: true` with zero fabricated numerical carbon metrics.
 - **Sustainable Action Library (`src/lib/impact/action-library.ts`):**
   - 15 practical eco-actions across 4 categories (Transportation, Energy, Waste, Lifestyle).
@@ -402,7 +403,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 289 tests across 30 suites)
+# Unit & Integration Tests (Vitest - 296 tests across 30 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -423,6 +424,7 @@ npm run build
 - **Completed:** Level 4 (Indoor Air Quality & Protection Guide: deterministic ventilation decision engine, room-by-room source control for 5 living zones, air purifier technical guide, ozone hazard warnings, anti-hallucination rules, privacy-preserving preferences, Gemini 3.8 Flash personalized planner, responsive UI, 209 tests passing across 24 test suites).
 - **Completed:** Level 4.1 & 4.1.1 (Scientific Accuracy & Combustion Safety: cooking PM2.5 reframing, HEPA vs gas limits, CADR/ACH unit formulas, fan-speed realities, CO safety & certified alarms, appliance distinctions for flued geysers vs stoves vs unvented heaters, 238 tests passing across 25 suites).
 - **Completed:** Level 5 (Sustainable Impact Analyzer: deterministic calculation engine, CEA/ARAI/BEE/EPA factor registry, 15-action library, comparison calculator, Gemini 3.8 Flash personalized planner, anti-hallucination guards, 32KB limit, 15 req/min rate limiter, 289 tests passing across 30 suites).
-- **Status:** Level 5 Complete. Awaiting implementation review and approval. Do not begin Level 6.
+- **Completed:** Level 5.1 (Emission Factor & Carbon Accounting Audit: CEA Weighted Average Grid Emission Rate classification for Scope 2 location-based accounting, operational transport harmonization in CO2 per passenger-km, EPA WARM v15 packaging conversions with bottle/bag mass and reusable break-even thresholds, active mobility non-zero lifecycle caveat, BEE AC engineering guideline qualification, 296 tests passing across 30 suites).
+- **Status:** Level 5.1 Audit Complete. Awaiting final review. STRICT SCOPE STOP: Do not begin Level 6.
 
 

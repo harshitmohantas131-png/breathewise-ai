@@ -94,8 +94,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
     it("calculates avoided emissions for daily metro transit vs petrol car", () => {
       // 15 km * 5 trips = 75 km total
       // Baseline (petrol car): 75 km * 0.142 kg CO2/km = 10.65 kg CO2
-      // Alternative (metro): 75 km * 0.019 kg CO2e/km = 1.425 kg CO2e
-      // Avoided: 10.65 - 1.425 = 9.225 kg CO2e
+      // Alternative (metro): 75 km * 0.019 kg CO2/km = 1.425 kg CO2
+      // Avoided: 10.65 - 1.425 = 9.225 kg CO2
       const result = calculateTransportationImpact({
         distanceKm: 15,
         tripsPerWeek: 5,
@@ -108,11 +108,37 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
       expect(result.baselineEmissionsKg).toBeCloseTo(10.65, 2);
       expect(result.alternativeEmissionsKg).toBeCloseTo(1.425, 2);
       expect(result.avoidedEmissionsKg).toBeCloseTo(9.225, 2);
-      expect(result.pollutantType).toBe("CO2e");
+      expect(result.pollutantType).toBe("CO2");
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.steps.length).toBe(4);
+      expect(result.steps[0].resultUnit).toBe("passenger-km");
       expect(result.factorsUsed.length).toBe(2);
       expect(result.assumptions.length).toBeGreaterThan(0);
+    });
+
+    it("converts vehicle-km factors to passenger-km when occupancy > 1 is specified", () => {
+      // 10 km * 5 trips = 50 km total
+      // Solo baseline (occupancy 1): 50 * 0.142 = 7.10 kg CO2
+      // 2-person occupancy baseline: 50 * (0.142 / 2) = 3.55 kg CO2
+      const solo = calculateTransportationImpact({
+        distanceKm: 10,
+        tripsPerWeek: 5,
+        weeks: 1,
+        baselineMode: "petrol_car",
+        alternativeMode: "active_mobility",
+      });
+      const carpool = calculateTransportationImpact({
+        distanceKm: 10,
+        tripsPerWeek: 5,
+        weeks: 1,
+        baselineMode: "petrol_car",
+        alternativeMode: "active_mobility",
+        occupancy: 2,
+      });
+
+      expect(solo.baselineEmissionsKg).toBeCloseTo(7.10, 2);
+      expect(carpool.baselineEmissionsKg).toBeCloseTo(3.55, 2);
+      expect(carpool.avoidedEmissionsKg).toBeCloseTo(3.55, 2);
     });
 
     it("calculates avoided emissions for active mobility (walking/cycling)", () => {
@@ -194,7 +220,7 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
   // ==========================================================================
   describe("calculateElectricityImpact", () => {
     it("calculates avoided emissions using official CEA India grid factor (0.716 kg CO2/kWh)", () => {
-      // 45 kWh saved * 0.716 = 32.22 kg CO2e
+      // 45 kWh saved * 0.716 = 32.22 kg CO2
       const result = calculateElectricityImpact({
         electricitySavedKwh: 45,
         periodDays: 30,
@@ -202,12 +228,14 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
 
       expect(result.category).toBe("household_energy");
       expect(result.avoidedEmissionsKg).toBeCloseTo(32.22, 2);
-      expect(result.pollutantType).toBe("CO2e");
+      expect(result.pollutantType).toBe("CO2");
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.factorsUsed[0].id).toBe("GRID_INDIA_CEA");
       expect(result.factorsUsed[0].source.publisher).toContain(
         "Central Electricity Authority"
       );
+      expect(result.factorsUsed[0].unit).toBe("kg CO2/kWh");
+      expect(result.steps[1].resultUnit).toBe("kg CO2");
     });
 
     it("rejects negative electricity consumption with informative error", () => {
@@ -233,27 +261,29 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
   // ==========================================================================
   describe("calculateWasteImpact", () => {
     it("calculates packaging emissions avoided for reusable water bottles using US EPA WARM factor", () => {
-      // 20 bottles * 0.0828 kg CO2e/bottle = 1.656 kg CO2e
+      // 20 bottles * 0.044 kg CO2e/bottle (18.5g PET bottle) = 0.88 kg CO2e
       const result = calculateWasteImpact({
         itemType: "reusable_water_bottle",
         countAvoided: 20,
       });
 
       expect(result.category).toBe("waste_reduction");
-      expect(result.avoidedEmissionsKg).toBeCloseTo(1.656, 3);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.88, 2);
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.factorsUsed[0].source.publisher).toContain("Environmental Protection Agency");
+      expect(result.steps[0].formula).toContain("0.044 kg CO2e/bottle");
     });
 
     it("calculates avoided emissions for reusable shopping bags", () => {
-      // 15 bags * 0.0158 kg CO2e/bag = 0.237 kg CO2e
+      // 15 bags * 0.010 kg CO2e/bag (5.5g HDPE carry bag) = 0.15 kg CO2e
       const result = calculateWasteImpact({
         itemType: "reusable_shopping_bag",
         countAvoided: 15,
       });
 
-      expect(result.avoidedEmissionsKg).toBeCloseTo(0.237, 3);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.15, 2);
       expect(result.isQualitativeOnly).toBe(false);
+      expect(result.steps[0].formula).toContain("0.010 kg CO2e/bag");
     });
 
     it("returns qualitative-only without fabricated numbers for residential composting", () => {
@@ -303,13 +333,16 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
         },
       });
 
-      // Transport: 9.225 + Electricity: 32.22 + Waste: 1.656 = 43.101 kg
-      expect(total.totalAvoidedKgCO2e).toBeCloseTo(43.1, 1);
+      // Transport: 9.225 + Electricity: 32.22 + Waste: 0.88 = 42.325 kg CO2e (rounded to 42.33)
+      expect(total.totalAvoidedKgCO2e).toBeCloseTo(42.33, 1);
       expect(total.transportationKgCO2e).toBeCloseTo(9.23, 1);
       expect(total.electricityKgCO2e).toBeCloseTo(32.22, 1);
-      expect(total.wasteKgCO2e).toBeCloseTo(1.66, 1);
+      expect(total.wasteKgCO2e).toBeCloseTo(0.88, 1);
       expect(total.actionsCalculatedCount).toBe(3);
       expect(total.provenanceTrail.length).toBeGreaterThan(0);
+      expect(
+        total.methodologyNotes.some((n) => /weighted[- ]average/i.test(n))
+      ).toBe(true);
     });
 
     it("handles empty or zero actions gracefully without throwing", () => {
