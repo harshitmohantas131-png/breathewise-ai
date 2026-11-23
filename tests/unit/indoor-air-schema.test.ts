@@ -194,6 +194,47 @@ describe("Indoor Air Validation & Claim Protections", () => {
       );
     });
 
+    it("throws error when assistant claims an ordinary exhaust fan makes an unvented gas geyser safe", () => {
+      const planWithExhaustCompromise: PersonalizedIndoorPlan = {
+        ...validPlan,
+        roomSpecificAdvice: [
+          {
+            room: "bathroom",
+            roomName: "Bathroom",
+            advice:
+              "An exhaust fan is sufficient for an unvented gas geyser to prevent carbon monoxide buildup.",
+          },
+        ],
+      };
+      expect(() =>
+        validateNoUnsupportedIndoorClaims(planWithExhaustCompromise)
+      ).toThrow(/claimed an ordinary exhaust fan makes an unvented gas water heater safe/);
+    });
+
+    it("throws error when assistant claims carbon monoxide can be smelled or detected by odor", () => {
+      const planWithCoSmell: PersonalizedIndoorPlan = {
+        ...validPlan,
+        priorityActions: [
+          ...validPlan.priorityActions,
+          "You can easily detect carbon monoxide by smell if cooking gas leaks.",
+        ],
+      };
+      expect(() =>
+        validateNoUnsupportedIndoorClaims(planWithCoSmell)
+      ).toThrow(/Carbon monoxide is completely odorless/);
+    });
+
+    it("throws error when assistant claims a universal window opening duration guarantees complete safety", () => {
+      const planWithDurationGuarantee: PersonalizedIndoorPlan = {
+        ...validPlan,
+        summary:
+          "Opening windows for exactly 15 minutes guarantees complete safety from indoor pollution.",
+      };
+      expect(() =>
+        validateNoUnsupportedIndoorClaims(planWithDurationGuarantee)
+      ).toThrow(/claimed a fixed window opening duration guarantees complete safety/);
+    });
+
     it("passes cleanly on scientifically sound, compliant plans", () => {
       expect(() => validateNoUnsupportedIndoorClaims(validPlan)).not.toThrow();
     });

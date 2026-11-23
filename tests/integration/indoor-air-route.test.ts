@@ -27,7 +27,7 @@ describe("POST /api/indoor-air Integration Route", () => {
     locationLabel: "New Delhi (Central)",
     latitude: 28.6139,
     longitude: 77.209,
-    timestamp: "2026-11-20T08:00:00.000Z",
+    timestamp: new Date().toISOString(),
     provider: "OpenWeather",
     openWeatherIndex: 4,
     openWeatherCategory: "Poor",
@@ -256,6 +256,33 @@ describe("POST /api/indoor-air Integration Route", () => {
 
     const json = await response.json();
     expect(json.code).toBe("TIMEOUT");
+  });
+
+  it("evaluates stale telemetry (>3 hours) as insufficient_outdoor_data in ventilation recommendation", async () => {
+    const staleSnapshot: EnvironmentalContextSnapshot = {
+      ...mockSnapshot,
+      timestamp: new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString(), // 5 hours old
+    };
+
+    vi.spyOn(airQualityContextModule, "getTrustedAirQualityContext").mockResolvedValueOnce(staleSnapshot);
+    vi.spyOn(indoorPlannerModule, "generatePersonalizedIndoorPlan").mockResolvedValueOnce({
+      plan: mockPlan,
+      model: "gemini-3.8-flash",
+      timestamp: new Date().toISOString(),
+    });
+
+    const request = new NextRequest("http://localhost:3000/api/indoor-air", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ locationLabel: "Delhi" }),
+    });
+
+    const response = await indoorAirHandler(request);
+    expect(response.status).toBe(200);
+
+    const json = await response.json();
+    expect(json.data.ventilationRecommendation.status).toBe("insufficient_outdoor_data");
+    expect(json.data.ventilationRecommendation.rationale).toContain("stale");
   });
 
   it("handles unconfigured GEMINI_API_KEY with 500 CONFIG_ERROR", async () => {

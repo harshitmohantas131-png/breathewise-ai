@@ -340,6 +340,13 @@ The Indoor Air Quality & Protection Guide (`/indoor-air` and `POST /api/indoor-a
 - **Authoritative Scientific Attributions:**
   - Active, working reference citations to the World Health Organization (WHO), US Environmental Protection Agency (US EPA), and Central Pollution Control Board (CPCB).
 
+### 9.2 Level 4.1: Scientific Accuracy & Safety Audit
+- **Cooking PM2.5 Reframing:** Replaced universal numerical claims with qualitative descriptions of substantial short-term particulate spikes observed in cooking aerosol studies. Prohibits presenting cooking figures as live household measurements.
+- **HEPA vs. Gas Distinction:** Affirms that True HEPA captures at least 99.97% of 0.3 µm particles but does NOT remove carbon monoxide or all gaseous pollutants. Explains that operating a purifier does not make indoor air completely safe.
+- **CADR and ACH Mathematical Rigor (`src/lib/indoor/cadr-calculator.ts`):** Established unit-consistent calculation formulas across Imperial ($\text{ACH} = \frac{\text{CADR}_{\text{cfm}} \times 60}{\text{Volume}_{\text{cu ft}}}$) and Metric ($\text{ACH} = \frac{\text{CADR}_{(\text{m}^3/\text{h})}}{\text{Volume}_{(\text{m}^3)}}$) with exact conversion factors ($1\,\text{CFM} \approx 1.699\,\text{m}^3/\text{h}$). Identifies 4–5 ACH as a practical residential sizing target, not a universal safety threshold. Explains fan speed degradation (sleep mode delivers 50%–80% less clean air than rated turbo CADR), filter loading, room obstacles, and building leakage.
+- **Combustion & Carbon Monoxide Life Safety:** Mandates dedicated exterior flue venting for fuel-burning appliances (gas geysers, combustion stoves). Prohibits unvented gas geysers in closed bathrooms and explicitly clarifies that an ordinary exhaust fan does NOT compensate for an unvented combustion appliance. Teaches certified CO alarm installation (UL 2034 / EN 50291) and dispels the dangerous myth that CO can be detected by smell (CO is odorless, colorless, and tasteless; fuel odorants only detect raw fuel gas).
+- **Ventilation Logic Hardening:** Detects stale (> 3 hours), missing, or negative telemetry, returning safe uncertainty states. Prohibits comparing unlike scales (OpenWeather 1–5, CPCB 0–500, raw PM2.5 in µg/m³). Prohibits advising indefinite or hermetic sealing of residences. Prohibits asserting universal safe window opening durations.
+
 ---
 
 ## 10. Quality Baseline & Verification Scripts
@@ -351,7 +358,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 209 tests across 24 suites)
+# Unit & Integration Tests (Vitest - 235 tests across 25 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -370,5 +377,6 @@ npm run build
 - **Completed:** Level 3 (Smart Daily Routine Planner: diurnal forecast binning, structured JSON contract, prompt injection defense, qualitative sustainable alternatives, rate limiting, responsive UI, 160 tests passing).
 - **Completed:** Level 3.1 & 3.2 (Timezone Terminology & IST Diurnal Binning, Gemini 3.8 Flash Upgrade, 171 tests passing).
 - **Completed:** Level 4 (Indoor Air Quality & Protection Guide: deterministic ventilation decision engine, room-by-room source control for 5 living zones, air purifier technical guide, ozone hazard warnings, anti-hallucination rules, privacy-preserving preferences, Gemini 3.8 Flash personalized planner, responsive UI, 209 tests passing across 24 test suites).
+- **Completed:** Level 4.1 (Scientific Accuracy & Safety Audit: cooking PM2.5 reframing, HEPA vs gas limits, CADR/ACH unit formulas, fan-speed realities, CO safety & certified alarms, unvented geyser exhaust warnings, stale telemetry detection, scale separation, anti-indefinite sealing, 235 tests passing across 25 suites).
 - **Next Milestone:** Level 5 (Sustainable Alternatives & Community Impact Ledger - awaiting user approval).
 

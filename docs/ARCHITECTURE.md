@@ -396,19 +396,28 @@ Maps verified outdoor telemetry and household ventilation types to 4 determinist
   - Fabricated indoor AQI numbers without certified indoor monitors.
   - 100% clean air or total pollutant removal promises.
   - Ozone generator recommendations.
+  - Claims that an ordinary exhaust fan makes an unvented gas water heater safe.
+  - Claims that carbon monoxide has an odor or can be smelled.
+  - Universal window opening duration guarantees.
+
+### 9.5 Level 4.1: Scientific Accuracy & Safety Hardening
+- **Cooking PM2.5 Guidance:** Replaced universal numerical claims with qualitative descriptions of substantial short-term particulate spikes observed in cooking aerosol studies. Prohibits presenting cooking figures as live household measurements.
+- **HEPA and Gas Removal Clarity:** True HEPA mechanical filtration does not remove gaseous pollutants or carbon monoxide. Sizing guidelines describe 4–5 ACH as a practical engineering target for elevated pollution, not a universal safety threshold. Explains real-world operating fan speed realities, filter loading, room obstacles, and building leakage.
+- **Gas Geyser & Carbon Monoxide (CO) Life Safety:** Mandates dedicated exterior flue venting for fuel-burning appliances. Prohibits unvented gas geysers in closed bathrooms and explicitly clarifies that an ordinary exhaust fan does NOT compensate for an unvented combustion appliance. Teaches certified CO alarm installation (UL 2034 / EN 50291) and dispels the dangerous myth that CO can be detected by smell (CO is odorless, colorless, and tasteless; fuel odorants only detect raw fuel gas).
+- **Ventilation Logic Hardening:** Detects stale (> 3 hours), missing, or negative telemetry, returning safe uncertainty states. Prohibits comparing unlike scales (OpenWeather 1–5, CPCB 0–500, raw PM2.5 in µg/m³). Prohibits advising indefinite or hermetic sealing of residences. Prohibits asserting universal safe window opening durations.
 
 ---
 
 ## 10. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
-   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, avoided carbon grams, routine scores).
+   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, CADR/ACH calculations, avoided carbon grams, routine scores).
    - Executed via Vitest with coverage reporting.
-   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, indoor knowledge base, and client state.
+   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine freshness, CADR calculator, indoor knowledge base, and client state.
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
    - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`).
-   - Verifies rate limiting, payload-size limits, and error mappings.
+   - Verifies rate limiting, payload-size limits, stale telemetry evaluation, and error mappings.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
@@ -420,7 +429,7 @@ Maps verified outdoor telemetry and household ventilation types to 4 determinist
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 209 passing tests across 24 suites)
+  - `npm run test` (Vitest unit and integration suites - 235 passing tests across 25 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

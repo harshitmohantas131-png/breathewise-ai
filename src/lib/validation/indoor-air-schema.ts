@@ -98,6 +98,9 @@ export type PersonalizedIndoorPlanOutput = z.infer<
  * 2. Fabricated indoor AQI numbers presented as measured readings without physical monitors.
  * 3. Claims of 100% or absolute pollutant elimination / total clean air guarantees.
  * 4. Endorsement of ozone generators or uncertified ozone-emitting devices.
+ * 5. Claims that an ordinary bathroom/domestic exhaust fan compensates for an unvented gas water heater.
+ * 6. Claims that carbon monoxide can be smelled or detected by odor.
+ * 7. Claims that opening windows for a specific fixed duration guarantees complete safety.
  */
 export function validateNoUnsupportedIndoorClaims(
   plan: PersonalizedIndoorPlan
@@ -152,6 +155,33 @@ export function validateNoUnsupportedIndoorClaims(
   if (ozoneEndorsement.test(fullContent)) {
     throw new Error(
       "Safety Boundary Violation: Assistant endorsed an ozone generator. Ozone is a toxic lung irritant prohibited for residential air cleaning."
+    );
+  }
+
+  // 5. Claim that an ordinary exhaust fan makes an unvented gas appliance safe
+  const exhaustFanGeyserCompromise =
+    /(?:exhaust\s*fan\s*(?:is\s*sufficient|compensates|makes\s*safe|replaces\s*the\s*need|protects\s*against|eliminates\s*risk)\s*(?:for|of)?\s*(?:an?\s*)?unvented\s*(?:gas\s*geyser|water\s*heater|combustion))/i;
+  if (exhaustFanGeyserCompromise.test(fullContent)) {
+    throw new Error(
+      "Safety Boundary Violation: Assistant claimed an ordinary exhaust fan makes an unvented gas water heater safe. Fuel-burning appliances must vent directly to the exterior."
+    );
+  }
+
+  // 6. Claim that carbon monoxide has an odor or can be smelled
+  const coOdorMyth =
+    /(?:detect|notice|smell|identify)\s*carbon\s*monoxide\s*(?:by|through|with)\s*(?:smell|odor|scent)|carbon\s*monoxide\s*(?:smells\s*like|has\s*an?\s*odor|has\s*a\s*distinct\s*scent)/i;
+  if (coOdorMyth.test(fullContent)) {
+    throw new Error(
+      "Scientific Fact Violation: Carbon monoxide is completely odorless, colorless, and tasteless. Fuel odorants detect raw gas leaks, NOT carbon monoxide."
+    );
+  }
+
+  // 7. Universal window opening guarantee
+  const universalDurationGuarantee =
+    /(?:opening\s*windows?\s*for\s*(?:exactly\s*)?\d+\s*minutes?\s*(?:guarantees|ensures|is\s*completely\s*safe|makes\s*air\s*100%\s*clean))/i;
+  if (universalDurationGuarantee.test(fullContent)) {
+    throw new Error(
+      "Unsupported Claim Violation: Assistant claimed a fixed window opening duration guarantees complete safety. Natural ventilation safety depends on dynamic outdoor concentrations."
     );
   }
 }
