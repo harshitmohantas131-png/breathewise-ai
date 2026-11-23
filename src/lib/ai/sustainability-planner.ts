@@ -157,12 +157,16 @@ export function generateDeterministicFallbackPlan(params: {
     .slice(0, 4)
     .map((action) => {
       let est: number | null = null;
+      let boundary: string | null = null;
       if (action.id === "transit_metro_commute") {
-        est = 1.85; // typical daily commute savings vs petrol car (15 km * (0.142 - 0.019))
+        est = 1.86; // typical daily commute savings vs petrol car (15 km * (0.142 - 0.018))
+        boundary = "Scope 1/2 Operational Traction & Tailpipe CO2";
       } else if (action.id === "energy_ac_temperature_setpoint") {
-        est = 32.22; // ~45 kWh monthly savings * 0.716
+        est = 30.38; // ~45 kWh monthly savings * 0.675 kg CO2/kWh (CEA v22 FY26)
+        boundary = "Scope 2 Operational Grid Electricity CO2";
       } else if (action.id === "waste_reusable_water_bottle") {
         est = 0.88; // 20 bottles * 0.044 kg CO2e/bottle (18.5g bottle, EPA WARM v15)
+        boundary = "Scope 3 Cradle-to-Grave Life-Cycle LCA CO2e";
       }
 
       return {
@@ -174,6 +178,7 @@ export function generateDeterministicFallbackPlan(params: {
         environmentalBenefit: action.environmentalRationale,
         isCalculated: est !== null,
         estimatedAvoidedKgCO2e: est,
+        accountingBoundary: boundary,
       };
     });
 
@@ -182,7 +187,7 @@ export function generateDeterministicFallbackPlan(params: {
     totalKg > 0
       ? `Your tracked sustainable choices represent an estimated ${totalKg.toFixed(
           2
-        )} kg CO2e in avoided greenhouse gas emissions based on verified Indian power grid and vehicle emission baselines.`
+        )} kg in indicative mixed-boundary greenhouse gas avoidance (evaluated across separated Scope 1/2 operational CO2 and Scope 3 life-cycle CO2e categories).`
       : "Start your sustainable journey by exploring low-emission commute alternatives, setting your AC thermostat to 24°C, and adopting reusable essentials.";
 
   return {
@@ -201,7 +206,8 @@ export function generateDeterministicFallbackPlan(params: {
     distinctionNote:
       "Important distinction: Avoiding carbon emissions mitigates global greenhouse gas accumulation and community emissions over time, but individual daily actions do not immediately or directly alter local ambient particulate concentrations (PM2.5/PM10) or citywide AQI.",
     limitations: [
-      "Calculations represent theoretical operational (CO2) or life-cycle (CO2e) greenhouse gas reductions based on CEA India baseline v20.0 (Weighted Average Grid Rate including RES), ARAI, and US EPA WARM v15 emission factors.",
+      "MANDATORY BOUNDARY SEPARATION: Direct operational CO2 emissions (transportation, electricity) and life-cycle CO2e emissions (waste) are computed under separate accounting boundaries and displayed with category subtotals.",
+      "Calculations represent theoretical operational (CO2) or life-cycle (CO2e) greenhouse gas reductions based on CEA India baseline v22.0 (FY 2025–26 All-India Weighted Average Grid Rate of 0.675 kg CO2/kWh including RES), ARAI BS-VI, and US EPA WARM v15 packaging emission factors (PET: 0.044 kg CO2e/bottle; HDPE: 0.009 kg CO2e/bag).",
       "Estimated figures do not represent independently measured atmospheric reductions or regulatory certified carbon offsets.",
       "Where verified material life-cycle data is unavailable (such as household composting), recommendations are presented qualitatively.",
     ],
@@ -237,12 +243,14 @@ export async function generatePersonalizedSustainabilityPlan(params: {
 
     const promptText = `
 <trusted_deterministic_impact_summary>
-Total Avoided Emissions Calculated: ${params.deterministicImpact.totalAvoidedKgCO2e} kg CO2e
-Transportation Avoided: ${params.deterministicImpact.transportationKgCO2e} kg CO2e
-Household Electricity Avoided: ${params.deterministicImpact.electricityKgCO2e} kg CO2e
-Waste Reduction Avoided: ${params.deterministicImpact.wasteKgCO2e} kg CO2e
+MANDATORY ACCOUNTING BOUNDARY SEPARATION:
+Operational Transportation Avoided (Scope 1/2 Tailpipe/Traction CO2): ${params.deterministicImpact.operationalTransportationKgCO2} kg CO2
+Operational Electricity Avoided (Scope 2 Socket CO2 at 0.675 kg CO2/kWh): ${params.deterministicImpact.operationalElectricityKgCO2} kg CO2
+Lifecycle Packaging Waste Avoided (Scope 3 Cradle-to-Grave LCA CO2e): ${params.deterministicImpact.lifecycleWasteKgCO2e} kg CO2e
+Indicative Mixed-Boundary Aggregate (Educational reference only, not a single harmonized carbon footprint): ${params.deterministicImpact.indicativeMixedBoundaryAggregateKg} kg
+Boundary Notice: ${params.deterministicImpact.boundarySeparationNotice}
 Actions Evaluated: ${params.deterministicImpact.actionsCalculatedCount} calculated, ${params.deterministicImpact.qualitativeActionsCount} qualitative
-Key Sourced Factors: CEA India National Grid (0.716 kg CO2/kWh Weighted Average including RES for Scope 2 socket accounting), ARAI Indian Driving Cycle BS-VI baselines (direct operational CO2 per p-km), US EPA WARM v15 packaging factors (0.044 kg CO2e/bottle, 0.010 kg CO2e/bag)
+Key Sourced Factors: CEA Version 22.0 National Grid (0.675 kg CO2/kWh Weighted Average including RES for Scope 2 socket accounting; CO2 only), ARAI Indian Driving Cycle BS-VI baselines (direct operational CO2 per p-km), US EPA WARM v15 packaging factors (PET: 0.044 kg CO2e/bottle; HDPE: 0.009 kg CO2e/bag; US model boundary)
 </trusted_deterministic_impact_summary>
 
 <selected_catalog_actions>

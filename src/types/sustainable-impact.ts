@@ -156,10 +156,21 @@ export interface DeterministicCalculationResult {
 }
 
 export interface TotalImpactCalculationResult {
-  totalAvoidedKgCO2e: number;
-  transportationKgCO2e: number;
-  electricityKgCO2e: number;
-  wasteKgCO2e: number;
+  // Category-specific subtotals with rigorous scope and gas boundaries (MANDATORY SEPARATION)
+  operationalTransportationKgCO2: number; // Scope 1 / Scope 2 direct tailpipe and traction CO2
+  operationalElectricityKgCO2: number; // Scope 2 location-based grid electricity CO2
+  lifecycleWasteKgCO2e: number; // Scope 3 cradle-to-grave packaging LCA CO2e
+
+  // Educational mixed-boundary aggregate with explicit disclaimer (NOT suitable for formal accounting)
+  indicativeMixedBoundaryAggregateKg: number;
+  boundarySeparationNotice: string;
+
+  // Backwards-compatibility aliases
+  totalAvoidedKgCO2e: number; // Equals indicativeMixedBoundaryAggregateKg
+  transportationKgCO2e: number; // Equals operationalTransportationKgCO2
+  electricityKgCO2e: number; // Equals operationalElectricityKgCO2
+  wasteKgCO2e: number; // Equals lifecycleWasteKgCO2e
+
   actionsCalculatedCount: number;
   qualitativeActionsCount: number;
   individualResults: DeterministicCalculationResult[];
@@ -194,6 +205,9 @@ export interface PersonalizedActionRecommendation {
   environmentalBenefit: string;
   isCalculated: boolean;
   estimatedAvoidedKgCO2e?: number | null;
+  avoidedQuantity?: number | null;
+  avoidedUnit?: string | null;
+  accountingBoundary?: string | null;
 }
 
 export interface PersonalizedSustainabilityPlan {

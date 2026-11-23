@@ -30,11 +30,11 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Adopt a hybrid commute: take the metro on 2 to 3 weekdays to start.",
     ],
     environmentalRationale:
-      "Electric metro rail emits ~19 g CO2 per passenger-km compared to ~142 g CO2 per passenger-km for solo petrol cars, saving >85% of commute operational emissions per kilometer.",
+      "Electric metro rail emits ~18 g CO2 per passenger-km compared to ~142 g CO2 per passenger-km for solo petrol cars, saving >87% of commute operational emissions per kilometer.",
     effortLevel: "medium",
     assumptions: [
       "Average daily one-way commute of 15 km.",
-      "Electrified rolling stock drawing traction power evaluated at CEA national grid weighted average factor (0.716 kg CO2/kWh).",
+      "Electrified rolling stock drawing traction power evaluated at CEA Version 22.0 national grid weighted average factor (0.675 kg CO2/kWh for FY 2025–26).",
       "Functional unit: passenger-km (p-km).",
       "Gas basis: CO2.",
     ],
@@ -48,6 +48,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     sourceReferences: [
       FACTOR_SOURCES.DMRC_TERI_2023,
       FACTOR_SOURCES.ARAI_TERI_2022,
+      FACTOR_SOURCES.CEA_2026,
     ],
   },
   {
@@ -128,6 +129,34 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     calculationType: "qualitative",
     sourceReferences: [FACTOR_SOURCES.ARAI_TERI_2022],
   },
+  {
+    id: "transit_remote_work",
+    category: "transportation",
+    title: "Telecommute or Work Remotely (1–2 Days/Week)",
+    description:
+      "Eliminate physical commute journeys by working from home where organizational policy permits.",
+    practicalSteps: [
+      "Coordinate remote work schedule with your team and manager.",
+      "Consolidate deep-focus tasks on remote workdays.",
+      "Avoid unnecessary vehicular errand trips during work hours.",
+    ],
+    environmentalRationale:
+      "Avoids 100% of physical vehicular commute tailpipe emissions for the round-trip distance.",
+    effortLevel: "low",
+    assumptions: [
+      "Avoided commuter vehicular travel emissions only (not universally zero emissions; excludes incremental residential home energy or heating/cooling unless separately accounted for).",
+      "Functional unit: passenger-km (p-km).",
+      "Gas basis: CO2.",
+    ],
+    hasCalculableImpact: true,
+    calculationType: "transportation",
+    defaultParams: {
+      baselineMode: "petrol_car",
+      alternativeMode: "remote_work",
+      defaultDistanceKm: 15,
+    },
+    sourceReferences: [FACTOR_SOURCES.ARAI_TERI_2022],
+  },
 
   // ==========================================================================
   // Household Energy Actions
@@ -149,14 +178,14 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "1.5-ton 3-star split AC operating 8 hours per day in summer.",
       "Electricity reduction of ~1.2 to 2.4 kWh per day (confirmed monthly savings vary by room insulation and ambient conditions).",
-      "Indian grid factor: 0.716 kg CO2/kWh (CEA Version 20.0 Weighted Average Grid Emission Rate including RES, FY 2022-23).",
+      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Weighted Average Grid Emission Rate including RES, FY 2025–26; location-based Scope 2 socket accounting).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
     defaultParams: {
       defaultKwhSaved: 45, // ~1.5 kWh/day over 30 days
     },
-    sourceReferences: [FACTOR_SOURCES.BEE_2023, FACTOR_SOURCES.CEA_2024],
+    sourceReferences: [FACTOR_SOURCES.BEE_2023, FACTOR_SOURCES.CEA_2026],
   },
   {
     id: "energy_led_retrofit",
@@ -175,14 +204,14 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "Transparent engineering formula: (60W - 9W) * hours/day * days/month * lamps / 1000 W/kW.",
       "5 lamps operated 5 hours per day saves ~0.255 kWh/day (~38 kWh/month; ~20 kWh/month for 3 fixtures).",
-      "Indian grid factor: 0.716 kg CO2/kWh (CEA Weighted Average Grid Emission Rate including RES).",
+      "Indian grid factor: 0.675 kg CO2/kWh (CEA Version 22.0 Weighted Average Grid Emission Rate including RES, FY 2025–26).",
     ],
     hasCalculableImpact: true,
     calculationType: "electricity",
     defaultParams: {
       defaultKwhSaved: 20, // ~20 kWh monthly
     },
-    sourceReferences: [FACTOR_SOURCES.UJALA_BEE_2023, FACTOR_SOURCES.CEA_2024],
+    sourceReferences: [FACTOR_SOURCES.UJALA_BEE_2023, FACTOR_SOURCES.CEA_2026],
   },
   {
     id: "energy_standby_power_cut",
@@ -207,7 +236,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     defaultParams: {
       defaultKwhSaved: 12, // ~12 kWh monthly
     },
-    sourceReferences: [FACTOR_SOURCES.CEA_2024, FACTOR_SOURCES.BEE_2023],
+    sourceReferences: [FACTOR_SOURCES.CEA_2026, FACTOR_SOURCES.BEE_2023],
   },
   {
     id: "energy_appliance_efficiency",
@@ -252,7 +281,8 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "Avoids ~20 single-use bottles per month for an active urban commuter.",
       "LCA based on US EPA WARM v15 packaging source reduction factors (0.0185 kg * 2.392 kg CO2e/kg = 0.044 kg CO2e/bottle).",
-      "CRITICAL REUSABLE PRODUCT QUALIFICATION: Reusable stainless steel bottles carry an embodied manufacturing footprint (~1.5–3.0 kg CO2e) and require >50 reuses to break even against disposable bottles.",
+      "CRITICAL REUSABLE PRODUCT QUALIFICATION: A durable reusable bottle (stainless steel or glass) carries an embodied manufacturing footprint and ongoing washing demands. Genuine net greenhouse gas reductions require routine, persistent daily reuse over disposable PET bottles rather than any single universal break-even threshold.",
+      "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",
     ],
     hasCalculableImpact: true,
     calculationType: "waste",
@@ -273,12 +303,13 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
       "Wash fabric bags periodically for hygienic produce carrying.",
     ],
     environmentalRationale:
-      "Single-use 15-micron HDPE carry bags choke urban storm drains, persist in waterways, and generate cradle-to-grave emissions of ~0.010 kg CO2e each for a standard 5.5g bag.",
+      "Single-use 15-micron HDPE carry bags choke urban storm drains, persist in waterways, and generate cradle-to-grave emissions of ~0.009 kg CO2e each for a standard 5.5g bag based on US EPA WARM v15 current mix (-1.42 MTCO2E/ton).",
     effortLevel: "low",
     assumptions: [
       "Avoids ~15 plastic carry bags per month.",
-      "LCA based on US EPA WARM v15 packaging source reduction factors (0.0055 kg * 1.852 kg CO2e/kg = 0.010 kg CO2e/bag).",
-      "CRITICAL REUSABLE TOTE QUALIFICATION: Reusable cotton/jute tote bags require significant agricultural and manufacturing energy (>100 reuses required to break even vs thin HDPE film).",
+      "LCA based on US EPA WARM v15 packaging source reduction factors for current mix HDPE (0.0055 kg * 1.565 kg CO2e/kg = 0.0086 kg CO2e/bag rounded to 0.009 kg CO2e).",
+      "CRITICAL REUSABLE TOTE QUALIFICATION: A reusable cotton or jute tote bag requires significant agricultural, water, and manufacturing energy inputs and regular laundering. Reusable bags must be used consistently across their lifespan rather than stockpiled to achieve net greenhouse gas reductions compared to thin HDPE film.",
+      "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",
     ],
     hasCalculableImpact: true,
     calculationType: "waste",
@@ -379,7 +410,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     defaultParams: {
       defaultKwhSaved: 25, // ~25 kWh monthly if displacing an electric dryer
     },
-    sourceReferences: [FACTOR_SOURCES.BEE_2023, FACTOR_SOURCES.CEA_2024],
+    sourceReferences: [FACTOR_SOURCES.BEE_2023, FACTOR_SOURCES.CEA_2026],
   },
   {
     id: "lifestyle_sustainable_diet",

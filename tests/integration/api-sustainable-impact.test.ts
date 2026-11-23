@@ -53,9 +53,14 @@ describe("POST /api/sustainable-impact Integration Route", () => {
     const json = await response.json();
     expect(json.deterministicImpact).toBeDefined();
     expect(json.deterministicImpact.totalAvoidedKgCO2e).toBeGreaterThan(0);
-    expect(json.deterministicImpact.transportationKgCO2e).toBeCloseTo(9.23, 1);
-    expect(json.deterministicImpact.electricityKgCO2e).toBeCloseTo(32.22, 1);
+    expect(json.deterministicImpact.transportationKgCO2e).toBeCloseTo(9.30, 1);
+    expect(json.deterministicImpact.electricityKgCO2e).toBeCloseTo(30.38, 1);
     expect(json.deterministicImpact.wasteKgCO2e).toBeCloseTo(0.88, 1);
+    expect(json.deterministicImpact.operationalTransportationKgCO2).toBeCloseTo(9.30, 1);
+    expect(json.deterministicImpact.operationalElectricityKgCO2).toBeCloseTo(30.38, 1);
+    expect(json.deterministicImpact.lifecycleWasteKgCO2e).toBeCloseTo(0.88, 1);
+    expect(json.deterministicImpact.indicativeMixedBoundaryAggregateKg).toBeCloseTo(40.56, 1);
+    expect(json.deterministicImpact.boundarySeparationNotice).toBeDefined();
 
     expect(Array.isArray(json.actionLibrary)).toBe(true);
     expect(json.actionLibrary.length).toBeGreaterThan(0);
@@ -83,8 +88,8 @@ describe("POST /api/sustainable-impact Integration Route", () => {
     expect(response.status).toBe(200);
 
     const json = await response.json();
-    // Server recomputes accurately based on verified ARAI/CEA factors: ~42.33 kg, NOT 999999 kg!
-    expect(json.deterministicImpact.totalAvoidedKgCO2e).toBeCloseTo(42.33, 1);
+    // Server recomputes accurately based on verified ARAI/CEA factors: ~40.56 kg, NOT 999999 kg!
+    expect(json.deterministicImpact.totalAvoidedKgCO2e).toBeCloseTo(40.56, 1);
   });
 
   it("enforces 32 KB request body limit and returns 413 PAYLOAD_TOO_LARGE", async () => {

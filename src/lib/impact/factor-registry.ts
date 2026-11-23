@@ -43,7 +43,7 @@ export const FACTOR_SOURCES: Record<string, EmissionFactorSource> = {
     publicationYear: 2026,
     url: "https://cea.nic.in/cdm-co2-baseline-view/",
     notes:
-      "All-India weighted-average grid emission rate including RES for FY 2024–25 (0.710 tCO2/MWh) and FY 2025–26 (0.675 tCO2/MWh). Simple Operating Margin (OM) for FY 2024–25 is 0.912 tCO2/MWh.",
+      "All-India weighted-average grid emission rate including Renewable Energy Sources (RES) for FY 2025–26: 0.675 tCO2/MWh (0.675 kg CO2/kWh); FY 2024–25: 0.710 tCO2/MWh (0.710 kg CO2/kWh). Direct combustion CO2 only (not CO2e, and not a complete life-cycle factor; excludes T&D losses and upstream supply chain). Distinct from Simple Operating Margin (0.912 tCO2/MWh in FY25), Build Margin, and Combined Margin.",
   },
   ARAI_TERI_2022: {
     id: "ARAI_TERI_2022",
@@ -61,7 +61,7 @@ export const FACTOR_SOURCES: Record<string, EmissionFactorSource> = {
     publicationYear: 2023,
     url: "https://www.delhimetrorail.com",
     notes:
-      "Specific operational traction electricity consumption of ~0.0265 to 0.038 kWh/passenger-km. With CEA national grid factor (0.716 kg CO2/kWh), yields operational generation footprint of 0.019 to 0.027 kg CO2/p-km. Functional unit: passenger-km (p-km). Scope: Operational Grid Electricity (Scope 2). Gas: CO2.",
+      "Specific operational traction electricity consumption of ~0.0265 to 0.038 kWh/passenger-km. With CEA Version 22.0 FY 2025–26 national grid factor (0.675 kg CO2/kWh), yields operational generation footprint of 0.018 to 0.026 kg CO2/p-km. Functional unit: passenger-km (p-km). Scope: Operational Grid Electricity (Scope 2). Gas: CO2.",
   },
   DTC_TERI_2022: {
     id: "DTC_TERI_2022",
@@ -92,12 +92,12 @@ export const FACTOR_SOURCES: Record<string, EmissionFactorSource> = {
   },
   EPA_WARM_2023: {
     id: "EPA_WARM_2023",
-    title: "Waste Reduction Model (WARM) Version 15 — Life Cycle Packaging and Material Factors",
+    title: "Waste Reduction Model (WARM) Version 15 — Plastics and Packaging Chapters",
     publisher: "United States Environmental Protection Agency (US EPA)",
     publicationYear: 2023,
     url: "https://www.epa.gov/warm",
     notes:
-      "Cradle-to-grave life-cycle greenhouse gas emission factors for material source reduction. PET factor: -2.17 MTCO2E/short ton (2.392 kg CO2e/kg PET). HDPE factor: -1.68 MTCO2E/short ton (1.852 kg CO2e/kg HDPE). Includes CO2, CH4, and N2O (gas basis: CO2e). Scope: Lifecycle LCA.",
+      "Life-cycle greenhouse gas emission factors for material source reduction. EPA WARM v15 plastics chapter reports for current mix of inputs: PET -2.17 MTCO2E/short ton (2.392 kg CO2e/kg PET); HDPE -1.42 MTCO2E/short ton (1.565 kg CO2e/kg HDPE). (For 100% virgin inputs: PET is -2.21 MTCO2E/ton; HDPE is -1.52 MTCO2E/ton). Includes CO2, CH4, and N2O (gas basis: CO2e). Scope: Cradle-to-grave lifecycle material production and disposal avoidance. Geographic limitation: WARM is a US-centric model and must not be presented as India-specific.",
   },
   UNEP_LCA_2022: {
     id: "UNEP_LCA_2022",
@@ -118,29 +118,29 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
   // --- Grid Electricity ---
   GRID_INDIA_CEA: {
     id: "GRID_INDIA_CEA",
-    name: "Indian National Grid Weighted Average Factor (CEA v20.0, FY 2022-23)",
+    name: "Indian National Grid Weighted Average Factor (CEA v22.0, FY 2025-26)",
     category: "household_energy",
-    value: 0.716, // kg CO2/kWh
+    value: 0.675, // kg CO2/kWh
     unit: "kg CO2/kWh",
     pollutantType: "CO2",
-    source: FACTOR_SOURCES.CEA_2024,
+    source: FACTOR_SOURCES.CEA_2026,
     isIllustrative: false,
     accountingScope: "operational_indirect_grid",
     functionalUnit: "kwh_consumed",
-    financialYear: "FY 2022-23",
-    version: "User Guide Version 20.0",
+    financialYear: "FY 2025-26",
+    version: "User Guide Version 22.0",
     methodologyClassification: "Weighted Average Grid Emission Rate (including RES)",
     assumptions: [
-      "Official CEA Version 20.0 national weighted-average grid emission factor including renewable energy sources (0.716 tCO2/MWh = 0.716 kg CO2/kWh).",
-      "Accounting Classification: Weighted Average Factor including RES for FY 2022–23 (this is NOT the Operating Margin, which excludes low-cost must-run resources).",
-      "Gas Basis: Strictly CO2 from power station fuel combustion. Does not include CH4, N2O, or upstream coal mining/refining emissions.",
-      "Scope 2 Applicability: Standard location-based average emission factor suitable for consumer household electricity conservation accounting.",
-      "Point-of-use consumption; does not compound transmission and distribution (T&D) losses.",
+      "Official CEA Version 22.0 national weighted-average grid emission factor including renewable energy sources (0.675 tCO2/MWh = 0.675 kg CO2/kWh for FY 2025–26).",
+      "Accounting Classification: Weighted Average Factor including RES for FY 2025–26 (suitable for location-based Scope 2 consumer electricity socket accounting).",
+      "Explicitly distinct from Simple Operating Margin (OM = 0.912 tCO2/MWh in FY25), Build Margin (BM), and Combined Margin (CM).",
+      "Gas Basis: Strictly direct fossil combustion CO2. Does not include CH4, N2O, upstream coal mining/refining emissions, or transmission and distribution (T&D) losses.",
+      "Point-of-use consumption; does not constitute a complete life-cycle electricity factor.",
     ],
   },
 
-  GRID_INDIA_CEA_V22_FY25: {
-    id: "GRID_INDIA_CEA_V22_FY25",
+  GRID_INDIA_CEA_HISTORICAL_FY25: {
+    id: "GRID_INDIA_CEA_HISTORICAL_FY25",
     name: "Indian National Grid Weighted Average Factor (CEA v22.0, FY 2024-25)",
     category: "household_energy",
     value: 0.710, // kg CO2/kWh
@@ -152,11 +152,32 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     functionalUnit: "kwh_consumed",
     financialYear: "FY 2024-25",
     version: "User Guide Version 22.0",
-    methodologyClassification: "Weighted Average Grid Emission Rate (including RES)",
+    methodologyClassification: "Weighted Average Grid Emission Rate (including RES) [Historical Scenario]",
     assumptions: [
       "Official CEA Version 22.0 national weighted-average grid emission factor including RES for FY 2024–25 (0.710 tCO2/MWh = 0.710 kg CO2/kWh).",
-      "For comparison, the CEA Simple Operating Margin (OM) for FY 2024–25 is 0.912 tCO2/MWh.",
-      "Gas Basis: Strictly CO2 from generation combustion.",
+      "Preserved as an explicitly dated historical reference scenario.",
+      "Gas Basis: Strictly direct generation CO2.",
+    ],
+  },
+
+  GRID_INDIA_CEA_HISTORICAL_FY23: {
+    id: "GRID_INDIA_CEA_HISTORICAL_FY23",
+    name: "Indian National Grid Weighted Average Factor (CEA v20.0, FY 2022-23)",
+    category: "household_energy",
+    value: 0.716, // kg CO2/kWh
+    unit: "kg CO2/kWh",
+    pollutantType: "CO2",
+    source: FACTOR_SOURCES.CEA_2024,
+    isIllustrative: false,
+    accountingScope: "operational_indirect_grid",
+    functionalUnit: "kwh_consumed",
+    financialYear: "FY 2022-23",
+    version: "User Guide Version 20.0",
+    methodologyClassification: "Weighted Average Grid Emission Rate (including RES) [Historical Scenario]",
+    assumptions: [
+      "Official CEA Version 20.0 national weighted-average grid emission factor including RES for FY 2022–23 (0.716 tCO2/MWh = 0.716 kg CO2/kWh).",
+      "Preserved as an explicitly dated historical reference scenario.",
+      "Gas Basis: Strictly direct generation CO2.",
     ],
   },
 
@@ -230,7 +251,7 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     id: "TRANSPORT_METRO",
     name: "Electric Metro Rail (DMRC)",
     category: "transportation",
-    value: 0.019, // kg CO2/passenger-km (operational grid electricity)
+    value: 0.018, // kg CO2/passenger-km (operational grid electricity)
     unit: "kg CO2/km",
     pollutantType: "CO2",
     source: FACTOR_SOURCES.DMRC_TERI_2023,
@@ -241,10 +262,10 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     assumptions: [
       "Electrified rapid transit with regenerative braking (DMRC CarbonLite initiative).",
       "Specific net traction electricity consumption of ~0.0265 kWh/passenger-km.",
-      "Evaluated using CEA national grid average factor (0.716 kg CO2/kWh): 0.0265 * 0.716 ≈ 0.019 kg CO2/p-km.",
+      "Evaluated using CEA national grid Version 22.0 FY 2025–26 factor (0.675 kg CO2/kWh): 0.0265 * 0.675 ≈ 0.0179 kg CO2/p-km (rounded to 0.018 kg CO2/p-km).",
       "Functional unit: passenger-km (p-km), inherently accounting for urban multi-car trainset passenger occupancy.",
       "Scope: Operational grid electricity (Scope 2 indirect). Excludes track/rolling-stock construction embodied lifecycle emissions.",
-      "Gas basis: strictly CO2 (matching CEA electricity factor basis).",
+      "Gas basis: strictly direct generation CO2.",
     ],
   },
   TRANSPORT_CITY_BUS: {
@@ -272,7 +293,7 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     id: "TRANSPORT_ELECTRIC_2W",
     name: "Electric Two-Wheeler (EV Scooter)",
     category: "transportation",
-    value: 0.025, // kg CO2/km (operational grid electricity)
+    value: 0.024, // kg CO2/km (operational grid electricity)
     unit: "kg CO2/km",
     pollutantType: "CO2",
     source: FACTOR_SOURCES.ARAI_TERI_2022,
@@ -283,17 +304,17 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     methodologyClassification: "ARAI EV Drive Cycle Electricity × CEA Grid Factor",
     assumptions: [
       "Average traction efficiency: ~0.035 kWh/v-km electricity consumption under urban drive cycles.",
-      "Charged from standard Indian grid (CEA baseline: 0.716 kg CO2/kWh): 0.035 * 0.716 = 0.02506 kg CO2/km.",
+      "Charged from standard Indian grid (CEA v22.0 FY 2025–26 baseline: 0.675 kg CO2/kWh): 0.035 * 0.675 = 0.0236 kg CO2/km (rounded to 0.024 kg CO2/km).",
       "Scope: Operational grid charging electricity (Scope 2). Tailpipe emissions are 0.000 kg CO2/km.",
       "Solo rider occupancy (1 passenger), so 1 v-km = 1 p-km.",
-      "Gas basis: strictly CO2 (derived from CEA grid factor).",
+      "Gas basis: strictly direct generation CO2.",
     ],
   },
   TRANSPORT_ELECTRIC_CAR: {
     id: "TRANSPORT_ELECTRIC_CAR",
     name: "Electric Passenger Car (EV Compact)",
     category: "transportation",
-    value: 0.093, // kg CO2/km (operational grid electricity)
+    value: 0.088, // kg CO2/km (operational grid electricity)
     unit: "kg CO2/km",
     pollutantType: "CO2",
     source: FACTOR_SOURCES.ARAI_TERI_2022,
@@ -305,10 +326,10 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     assumptions: [
       "Compact electric passenger car (e.g. Tata Tiago/Nexon EV urban cycle).",
       "Average consumption: ~0.130 kWh/v-km.",
-      "Charged from standard Indian grid (0.716 kg CO2/kWh): 0.130 * 0.716 = 0.09308 kg CO2/km.",
+      "Charged from standard Indian grid (CEA v22.0 FY 2025–26: 0.675 kg CO2/kWh): 0.130 * 0.675 = 0.0878 kg CO2/km (rounded to 0.088 kg CO2/km).",
       "Scope: Operational grid electricity (Scope 2). Direct tailpipe emissions are zero.",
       "Solo driver occupancy (1 passenger).",
-      "Gas basis: strictly CO2.",
+      "Gas basis: strictly direct generation CO2.",
     ],
   },
   TRANSPORT_CARPOOL_2P: {
@@ -368,7 +389,7 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     methodologyClassification: "Complete Commute Travel Avoidance",
     assumptions: [
       "100% elimination of daily commute vehicular travel (direct operational emissions avoided).",
-      "Marginal residential home electricity increases are calculated separately under household energy.",
+      "CRITICAL BOUNDARY QUALIFICATION: Remote work is NOT universally zero total emissions. It eliminates direct vehicular commute emissions, but incremental residential electricity (air conditioning, space heating, home office computing) must be accounted for separately under household energy.",
       "Functional unit: passenger-km.",
       "Gas basis: CO2.",
     ],
@@ -388,19 +409,20 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     functionalUnit: "item_source_reduced",
     methodologyClassification: "EPA WARM v15 Source Reduction Factor × Bottle Mass",
     assumptions: [
-      "Source Reduction Factor from US EPA WARM Version 15: -2.17 MTCO2E per short ton of PET (2,170 kg CO2e / 907.185 kg = 2.392 kg CO2e/kg PET).",
-      "Documented item mass: standard single-use 500ml PET beverage bottle weighs 18.5 grams (0.0185 kg). (Ultra-lightweight water bottles weigh ~9.9g yielding ~0.024 kg CO2e).",
+      "Source Reduction Factor from US EPA WARM Version 15: -2.17 MTCO2E per short ton of PET for current mix of inputs (2,170 kg CO2e / 907.185 kg = 2.392 kg CO2e/kg PET). (For 100% virgin inputs: -2.21 MTCO2E/ton = 2.436 kg CO2e/kg).",
+      "Documented item mass: standard single-use 500ml PET beverage bottle weighs 18.5 grams (0.0185 kg). (Ultra-lightweight packaging weighs ~9.9g yielding ~0.024 kg CO2e).",
       "Mathematical conversion: 0.0185 kg PET * 2.392 kg CO2e/kg PET = 0.04425 kg CO2e/bottle (rounded to 0.044 kg CO2e).",
+      "Geographic limitation: US EPA WARM is based on the US power grid and manufacturing baseline; it does not represent an India-specific factor.",
       "Scope: Full cradle-to-grave lifecycle (raw material extraction, polymer synthesis, preform injection, blow molding, transport, and landfilling/combustion avoidance).",
       "Gas basis: CO2e (includes CO2, CH4, and N2O life-cycle radiative forcing).",
-      "CRITICAL REUSABLE PRODUCT QUALIFICATION: A durable stainless steel or reusable bottle has its own embodied manufacturing footprint (~1.5–3.0 kg CO2e). Genuine net carbon savings accrue only after the reusable bottle has been used >50 times.",
+      "CRITICAL REUSABLE PRODUCT QUALIFICATION: A durable stainless steel or glass reusable bottle has an embodied manufacturing and transport footprint and requires ongoing washing energy. Genuine net carbon savings require routine, persistent daily reuse over disposable PET bottles, rather than any single universal break-even threshold.",
     ],
   },
   WASTE_PLASTIC_BAG_AVOIDED: {
     id: "WASTE_PLASTIC_BAG_AVOIDED",
     name: "Single-Use HDPE Plastic Carry Bag Avoided (Standard 5.5g)",
     category: "waste_reduction",
-    value: 0.010, // kg CO2e per 5.5g bag avoided
+    value: 0.009, // kg CO2e per 5.5g bag avoided (WARM v15 current mix HDPE: -1.42 MTCO2E/ton)
     unit: "kg CO2e/item",
     pollutantType: "CO2e",
     source: FACTOR_SOURCES.EPA_WARM_2023,
@@ -409,12 +431,13 @@ export const EMISSION_FACTOR_REGISTRY: Record<string, EmissionFactorEntry> = {
     functionalUnit: "item_source_reduced",
     methodologyClassification: "EPA WARM v15 Source Reduction Factor × Bag Mass",
     assumptions: [
-      "Source Reduction Factor from US EPA WARM Version 15: -1.68 MTCO2E per short ton of HDPE film (1,680 kg CO2e / 907.185 kg = 1.852 kg CO2e/kg HDPE).",
-      "Documented item mass: standard single-use 15-micron grocery carry bag weighs 5.5 grams (0.0055 kg). (Thick retail bags weigh ~8.5g yielding ~0.0158 kg CO2e).",
-      "Mathematical conversion: 0.0055 kg HDPE * 1.852 kg CO2e/kg HDPE = 0.01018 kg CO2e/bag (rounded to 0.010 kg CO2e).",
+      "Source Reduction Factor from US EPA WARM Version 15: -1.42 MTCO2E per short ton of HDPE film for current mix of inputs (1,420 kg CO2e / 907.185 kg = 1.565 kg CO2e/kg HDPE). (For 100% virgin inputs: -1.52 MTCO2E/ton = 1.676 kg CO2e/kg).",
+      "Documented item mass: standard single-use 15-micron grocery carry bag weighs 5.5 grams (0.0055 kg).",
+      "Mathematical conversion: 0.0055 kg HDPE * 1.565 kg CO2e/kg HDPE = 0.008608 kg CO2e/bag (rounded to 0.009 kg CO2e).",
+      "Geographic limitation: US EPA WARM is based on the US power grid and virgin resin refining; it does not represent an India-specific factor.",
       "Scope: Cradle-to-grave lifecycle (resin refining, film blowing, logistics, and disposal avoidance).",
       "Gas basis: CO2e.",
-      "CRITICAL REUSABLE TOTE QUALIFICATION: A reusable cotton/jute tote bag requires significant agricultural and manufacturing energy (>100 reuses required to break even vs thin HDPE film).",
+      "CRITICAL REUSABLE TOTE QUALIFICATION: A reusable cotton or jute tote bag requires significant agricultural, water, and manufacturing energy inputs and regular laundering. Reusable bags must be used consistently across their lifespan rather than stockpiled to achieve net greenhouse gas reductions compared to thin HDPE film.",
     ],
   },
 };

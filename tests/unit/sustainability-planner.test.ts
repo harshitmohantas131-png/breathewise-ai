@@ -37,9 +37,14 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
   const originalEnv = process.env;
 
   const sampleImpact: TotalImpactCalculationResult = {
-    totalAvoidedKgCO2e: 42.33,
-    transportationKgCO2e: 9.23,
-    electricityKgCO2e: 32.22,
+    operationalTransportationKgCO2: 9.30,
+    operationalElectricityKgCO2: 30.38,
+    lifecycleWasteKgCO2e: 0.88,
+    indicativeMixedBoundaryAggregateKg: 40.56,
+    boundarySeparationNotice: "Boundary Separation Notice: Category subtotals operate under distinct greenhouse gas accounting boundaries...",
+    totalAvoidedKgCO2e: 40.56,
+    transportationKgCO2e: 9.30,
+    electricityKgCO2e: 30.38,
     wasteKgCO2e: 0.88,
     actionsCalculatedCount: 3,
     qualitativeActionsCount: 1,
@@ -58,9 +63,9 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
         category: "transportation",
         effort: "medium",
         practicalGuidance: "Take the metro on weekdays to avoid solo car traffic.",
-        environmentalBenefit: "Electric metro rail emits ~19 g CO2e per passenger-km.",
+        environmentalBenefit: "Electric metro rail emits ~18 g CO2 per passenger-km.",
         isCalculated: true,
-        estimatedAvoidedKgCO2e: 9.23,
+        estimatedAvoidedKgCO2e: 9.30,
       },
     ],
     quickWins: [
@@ -172,7 +177,7 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
     });
 
-    it("rejects plans claiming 0.716 is the operating margin factor", () => {
+    it("rejects plans claiming 0.716 or 0.675 is the operating margin factor", () => {
       const badPlan: PersonalizedSustainabilityPlan = {
         ...validPlan,
         summary: "Electricity is calculated because the operating margin factor is 0.716 kg CO2/kWh.",
@@ -181,6 +186,38 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       const check = validateNoUnsupportedEcoClaims(badPlan);
       expect(check.valid).toBe(false);
       expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+
+      const badPlan2: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "CEA reports the operating margin factor is 0.675 kg CO2/kWh for FY 2025-26.",
+      };
+      const check2 = validateNoUnsupportedEcoClaims(badPlan2);
+      expect(check2.valid).toBe(false);
+    });
+
+    it("rejects plans claiming remote work produces universally zero emissions", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "Remote work produces zero total emissions across all home activities.",
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+    });
+
+    it("rejects plans asserting rigid break-even numbers for reusable items", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        recommendations: [
+          {
+            ...validPlan.recommendations[0],
+            environmentalBenefit: "A reusable bottle must be used >50 times to break even against disposable bottles.",
+          },
+        ],
+      };
+
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
     });
   });
 
@@ -246,11 +283,13 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
         deterministicImpact: sampleImpact,
       });
 
-      expect(plan.summary).toContain("42.33 kg CO2e");
+      expect(plan.summary).toContain("40.56 kg");
       expect(plan.quickWins.length).toBeGreaterThanOrEqual(2);
       expect(plan.longTermHabits.length).toBeGreaterThanOrEqual(2);
       expect(plan.distinctionNote).toContain("Important distinction");
       expect(plan.limitations.length).toBeGreaterThan(0);
+      expect(plan.recommendations[0].estimatedAvoidedKgCO2e).toBeCloseTo(1.86, 2);
+      expect(plan.recommendations[1].estimatedAvoidedKgCO2e).toBeCloseTo(30.38, 2);
     });
   });
 });

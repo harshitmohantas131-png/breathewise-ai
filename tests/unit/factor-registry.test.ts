@@ -34,24 +34,39 @@ describe("Emission Factor Registry & Provenance", () => {
     }
   });
 
-  it("verifies Indian national grid emission factor matches CEA baseline v20.0 (0.716 kg CO2/kWh)", () => {
+  it("verifies Indian national grid emission factor matches CEA baseline v22.0 (0.675 kg CO2/kWh for FY 2025-26)", () => {
     const gridFactor = getEmissionFactor("GRID_INDIA_CEA");
     expect(gridFactor).not.toBeNull();
-    expect(gridFactor?.value).toBe(0.716);
+    expect(gridFactor?.value).toBe(0.675);
     expect(gridFactor?.unit).toBe("kg CO2/kWh");
     expect(gridFactor?.pollutantType).toBe("CO2");
     expect(gridFactor?.accountingScope).toBe("operational_indirect_grid");
-    expect(gridFactor?.financialYear).toBe("FY 2022-23");
+    expect(gridFactor?.financialYear).toBe("FY 2025-26");
+    expect(gridFactor?.version).toBe("User Guide Version 22.0");
     expect(gridFactor?.methodologyClassification).toContain("Weighted Average");
   });
 
-  it("verifies CEA baseline v22.0 national grid emission factor for FY 2024-25 (0.710 kg CO2/kWh)", () => {
-    const gridFactor = getEmissionFactor("GRID_INDIA_CEA_V22_FY25");
-    expect(gridFactor).not.toBeNull();
-    expect(gridFactor?.value).toBe(0.710);
-    expect(gridFactor?.unit).toBe("kg CO2/kWh");
-    expect(gridFactor?.pollutantType).toBe("CO2");
-    expect(gridFactor?.financialYear).toBe("FY 2024-25");
+  it("verifies historical CEA scenarios are preserved as explicitly dated entries", () => {
+    const histFY25 = getEmissionFactor("GRID_INDIA_CEA_HISTORICAL_FY25");
+    expect(histFY25).not.toBeNull();
+    expect(histFY25?.value).toBe(0.710);
+    expect(histFY25?.financialYear).toBe("FY 2024-25");
+
+    const histFY23 = getEmissionFactor("GRID_INDIA_CEA_HISTORICAL_FY23");
+    expect(histFY23).not.toBeNull();
+    expect(histFY23?.value).toBe(0.716);
+    expect(histFY23?.financialYear).toBe("FY 2022-23");
+  });
+
+  it("verifies transport electricity factors are recalculated using 0.675 kg CO2/kWh", () => {
+    const metro = getEmissionFactor("TRANSPORT_METRO");
+    expect(metro?.value).toBe(0.018); // 0.0265 * 0.675
+
+    const ev2w = getEmissionFactor("TRANSPORT_ELECTRIC_2W");
+    expect(ev2w?.value).toBe(0.024); // 0.035 * 0.675
+
+    const evCar = getEmissionFactor("TRANSPORT_ELECTRIC_CAR");
+    expect(evCar?.value).toBe(0.088); // 0.130 * 0.675
   });
 
   it("verifies transport emission factors are harmonized to operational scope and CO2 gas basis", () => {
@@ -87,22 +102,23 @@ describe("Emission Factor Registry & Provenance", () => {
     ).toBe(true);
   });
 
-  it("verifies EPA WARM v15 packaging factor conversions and break-even qualifications", () => {
+  it("verifies EPA WARM v15 packaging factor conversions and qualitative break-even explanations", () => {
     const bottleFactor = getEmissionFactor("WASTE_PET_BOTTLE_AVOIDED");
     expect(bottleFactor?.value).toBe(0.044);
     expect(bottleFactor?.unit).toBe("kg CO2e/item");
     expect(bottleFactor?.pollutantType).toBe("CO2e");
     expect(bottleFactor?.accountingScope).toBe("lifecycle_cradle_to_grave");
     expect(bottleFactor?.assumptions.some((a) => a.includes("WARM Version 15"))).toBe(true);
-    expect(bottleFactor?.assumptions.some((a) => a.includes(">50 times"))).toBe(true);
+    expect(bottleFactor?.assumptions.some((a) => a.includes("routine, persistent daily reuse"))).toBe(true);
 
     const bagFactor = getEmissionFactor("WASTE_PLASTIC_BAG_AVOIDED");
-    expect(bagFactor?.value).toBe(0.010);
+    expect(bagFactor?.value).toBe(0.009); // -1.42 MTCO2E/ton current mix HDPE
     expect(bagFactor?.unit).toBe("kg CO2e/item");
     expect(bagFactor?.pollutantType).toBe("CO2e");
     expect(bagFactor?.accountingScope).toBe("lifecycle_cradle_to_grave");
     expect(bagFactor?.assumptions.some((a) => a.includes("WARM Version 15"))).toBe(true);
-    expect(bagFactor?.assumptions.some((a) => a.includes(">100 reuses"))).toBe(true);
+    expect(bagFactor?.assumptions.some((a) => a.includes("consistently across their lifespan"))).toBe(true);
+    expect(bagFactor?.assumptions.some((a) => a.includes("India-specific factor"))).toBe(true);
   });
 
   it("getFactorsByCategory filters entries accurately", () => {

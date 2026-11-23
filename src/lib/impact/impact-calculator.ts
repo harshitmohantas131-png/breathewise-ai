@@ -37,6 +37,9 @@ import {
 export const METHODOLOGY_DISCLAIMER =
   "Estimated avoided emissions are calculated using published institutional emission factors (CEA India, ARAI, BEE, US EPA) and represent theoretical operational tailpipe/grid (CO2) or cradle-to-grave life-cycle (CO2e) greenhouse gas reductions. They do not constitute certified regulatory carbon credits or independently measured real-time atmospheric outcomes, and do not directly reduce ambient PM2.5 AQI.";
 
+export const BOUNDARY_SEPARATION_DISCLAIMER =
+  "Boundary Separation Notice: Category subtotals operate under distinct greenhouse gas accounting boundaries and must not be aggregated into an unverified harmonized footprint. Operational transportation and grid electricity represent direct/indirect operational CO2 emissions (Scope 1/2), whereas packaging waste represents cradle-to-grave life-cycle CO2e reductions (Scope 3). The mixed-boundary sum is provided strictly as an indicative educational reference.";
+
 export function isSafeNonNegativeNumber(val: unknown): val is number {
   return (
     typeof val === "number" &&
@@ -200,7 +203,9 @@ export function calculateTransportationImpact(
     {
       description: `Alternative operational emissions from ${alternativeFactor.name}`,
       formula:
-        alternativeFactor.functionalUnit === "passenger_km"
+        input.alternativeMode === "remote_work"
+          ? "Avoided commuter vehicular travel emissions only (excludes additional home office electricity or heating/cooling)"
+          : alternativeFactor.functionalUnit === "passenger_km"
           ? "Total distance (km) × Alternative emission factor (kg CO2/p-km)"
           : `Total distance (km) × [Vehicle factor (${alternativeFactor.value} kg CO2/v-km) ÷ Occupancy (${altOccupancy})]`,
       inputValues: {
@@ -373,7 +378,7 @@ export function calculateWasteImpact(
       steps: [
         {
           description: "Avoided single-use HDPE plastic carry bags (standard 5.5g bag)",
-          formula: "Bags avoided × EPA WARM v15 life-cycle source reduction factor (0.010 kg CO2e/bag)",
+          formula: "Bags avoided × EPA WARM v15 life-cycle source reduction factor (0.009 kg CO2e/bag)",
           inputValues: {
             countAvoided: input.countAvoided,
             factor: factor.value,
@@ -525,25 +530,40 @@ export function calculateTotalActionImpact(params: {
 
   const totalAvoidedKg = transportKg + electricityKg + wasteKg;
 
+  const operationalTransportationKgCO2 = roundPrecision(transportKg, 2);
+  const operationalElectricityKgCO2 = roundPrecision(electricityKg, 2);
+  const lifecycleWasteKgCO2e = roundPrecision(wasteKg, 2);
+  const indicativeMixedBoundaryAggregateKg = roundPrecision(totalAvoidedKg, 2);
+  const boundarySeparationNotice = BOUNDARY_SEPARATION_DISCLAIMER;
+
   // Ensure default CEA grid and ARAI sources are always documented in provenance trail
+  if (!sourcesMap.has("CEA_2026")) sourcesMap.set("CEA_2026", FACTOR_SOURCES.CEA_2026);
   if (!sourcesMap.has("CEA_2024")) sourcesMap.set("CEA_2024", FACTOR_SOURCES.CEA_2024);
   if (!sourcesMap.has("ARAI_TERI_2022"))
     sourcesMap.set("ARAI_TERI_2022", FACTOR_SOURCES.ARAI_TERI_2022);
 
   return {
-    totalAvoidedKgCO2e: roundPrecision(totalAvoidedKg, 2),
-    transportationKgCO2e: roundPrecision(transportKg, 2),
-    electricityKgCO2e: roundPrecision(electricityKg, 2),
-    wasteKgCO2e: roundPrecision(wasteKg, 2),
+    operationalTransportationKgCO2,
+    operationalElectricityKgCO2,
+    lifecycleWasteKgCO2e,
+    indicativeMixedBoundaryAggregateKg,
+    boundarySeparationNotice,
+    totalAvoidedKgCO2e: indicativeMixedBoundaryAggregateKg,
+    transportationKgCO2e: operationalTransportationKgCO2,
+    electricityKgCO2e: operationalElectricityKgCO2,
+    wasteKgCO2e: lifecycleWasteKgCO2e,
     actionsCalculatedCount: calculatedCount,
     qualitativeActionsCount: qualitativeCount,
     individualResults,
     provenanceTrail: Array.from(sourcesMap.values()),
     methodologyNotes: [
-      "Calculations adhere to CEA baseline database v20.0 (and v22.0 update) and ARAI BS-VI vehicle emission baselines.",
-      "Electricity reductions are evaluated using the official CEA national Weighted Average Grid Emission Rate including RES (0.716 kg CO2/kWh for FY 2022-23) for location-based Scope 2 socket accounting (distinct from the CDM Simple Operating Margin).",
+      "Calculations adhere to CEA baseline database User Guide Version 22.0 (FY 2025–26) and ARAI BS-VI vehicle emission baselines.",
+      "Electricity reductions are evaluated using the official CEA national Weighted Average Grid Emission Rate including RES (0.675 kg CO2/kWh for FY 2025–26) for location-based Scope 2 socket accounting (direct generation CO2 only, distinct from CDM Simple Operating Margin 0.912 tCO2/MWh, Build Margin, and Combined Margin; excludes T&D losses and upstream supply chain).",
       "Transportation comparisons evaluate direct operational emissions (Scope 1 tailpipe or Scope 2 traction electricity) in kg CO2 per passenger-km.",
-      "Waste reduction evaluates cradle-to-grave life-cycle avoidance in kg CO2e based on US EPA WARM v15 packaging factors.",
+      "Remote work calculations evaluate avoided vehicular commuter travel emissions only (not universally zero emissions; excludes incremental residential electricity/heating/cooling).",
+      "Waste reduction evaluates cradle-to-grave life-cycle avoidance in kg CO2e based on US EPA WARM v15 packaging factors (PET: -2.17 MTCO2E/ton, HDPE: -1.42 MTCO2E/ton current mix), acknowledging WARM is a US-centric model rather than an India-specific factor.",
+      "Reusable product break-even claims are qualitative: durable reusable containers and bags carry embodied manufacturing footprints and recurring washing demands requiring persistent long-term use rather than fixed numerical thresholds.",
+      "MANDATORY ACCOUNTING BOUNDARY SEPARATION: Direct operational CO2 emissions (transportation, electricity) and life-cycle CO2e emissions (waste) are computed under different accounting boundaries and displayed separately. Indicative mixed-boundary aggregates are for educational context only.",
       "Theoretical greenhouse gas emissions avoided are distinct from real-time local particulate pollution (PM2.5/PM10).",
     ],
   };

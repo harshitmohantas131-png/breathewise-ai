@@ -213,47 +213,22 @@ export function SustainableImpactShell() {
           </span>
         </div>
 
-        {/* Overview Stat Cards */}
+        {/* Overview Stat Cards with Mandatory Accounting Boundary Separation */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="border-forest-200 bg-gradient-to-br from-forest-50/60 to-white">
-            <CardHeader className="pb-2">
-              <CardDescription className="text-xs font-medium text-forest-800">
-                Total Avoided Emissions
-              </CardDescription>
-              <CardTitle className="text-2xl font-extrabold text-forest-900 flex items-baseline gap-1">
-                {impact && impact.totalAvoidedKgCO2e > 0 ? (
-                  <>
-                    <span>{impact.totalAvoidedKgCO2e.toFixed(2)}</span>
-                    <span className="text-xs font-normal text-muted-foreground">
-                      kg CO2e
-                    </span>
-                  </>
-                ) : (
-                  <span className="text-lg font-medium text-muted-foreground">
-                    0.00 kg CO2e
-                  </span>
-                )}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground pt-0">
-              Theoretical operational CO2 and life-cycle CO2e reductions across selected activities.
-            </CardContent>
-          </Card>
-
           <Card className="border-blue-200 bg-gradient-to-br from-blue-50/60 to-white">
             <CardHeader className="pb-2">
               <CardDescription className="text-xs font-medium text-blue-800 flex items-center gap-1.5">
                 <Car className="h-3.5 w-3.5" />
-                <span>Transportation</span>
+                <span>Operational Transport (Scope 1/2)</span>
               </CardDescription>
               <CardTitle className="text-xl font-bold text-blue-950">
-                {impact && impact.transportationKgCO2e > 0
-                  ? `${impact.transportationKgCO2e.toFixed(2)} kg CO2`
+                {impact && (impact.operationalTransportationKgCO2 > 0 || impact.transportationKgCO2e > 0)
+                  ? `${(impact.operationalTransportationKgCO2 ?? impact.transportationKgCO2e).toFixed(2)} kg CO2`
                   : "0.00 kg CO2"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Metro & active transit operational emissions avoided per passenger-km.
+              Direct tailpipe (Scope 1) and traction electricity (Scope 2) avoided per passenger-km.
             </CardContent>
           </Card>
 
@@ -261,16 +236,16 @@ export function SustainableImpactShell() {
             <CardHeader className="pb-2">
               <CardDescription className="text-xs font-medium text-amber-800 flex items-center gap-1.5">
                 <Zap className="h-3.5 w-3.5" />
-                <span>Household Energy</span>
+                <span>Operational Electricity (Scope 2)</span>
               </CardDescription>
               <CardTitle className="text-xl font-bold text-amber-950">
-                {impact && impact.electricityKgCO2e > 0
-                  ? `${impact.electricityKgCO2e.toFixed(2)} kg CO2`
+                {impact && (impact.operationalElectricityKgCO2 > 0 || impact.electricityKgCO2e > 0)
+                  ? `${(impact.operationalElectricityKgCO2 ?? impact.electricityKgCO2e).toFixed(2)} kg CO2`
                   : "0.00 kg CO2"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              AC setpoint & LED lighting Scope 2 socket emissions vs. CEA grid weighted average.
+              Location-based grid emissions avoided at 0.675 kg CO2/kWh (CEA Version 22.0, FY 2025–26).
             </CardContent>
           </Card>
 
@@ -278,16 +253,41 @@ export function SustainableImpactShell() {
             <CardHeader className="pb-2">
               <CardDescription className="text-xs font-medium text-emerald-800 flex items-center gap-1.5">
                 <Trash2 className="h-3.5 w-3.5" />
-                <span>Waste & Materials</span>
+                <span>Lifecycle Waste (Scope 3)</span>
               </CardDescription>
               <CardTitle className="text-xl font-bold text-emerald-950">
-                {impact && impact.wasteKgCO2e > 0
-                  ? `${impact.wasteKgCO2e.toFixed(2)} kg CO2e`
+                {impact && (impact.lifecycleWasteKgCO2e > 0 || impact.wasteKgCO2e > 0)
+                  ? `${(impact.lifecycleWasteKgCO2e ?? impact.wasteKgCO2e).toFixed(2)} kg CO2e`
                   : "0.00 kg CO2e"}
               </CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground pt-0">
-              Single-use packaging diverted using EPA WARM v15 cradle-to-grave factors.
+              Cradle-to-grave packaging reduction via US EPA WARM v15 (PET: 0.044 kg/bottle, HDPE: 0.009 kg/bag).
+            </CardContent>
+          </Card>
+
+          <Card className="border-forest-200 bg-gradient-to-br from-forest-50/60 to-white">
+            <CardHeader className="pb-2">
+              <CardDescription className="text-xs font-medium text-forest-800">
+                Mixed-Boundary Aggregate (Indicative)
+              </CardDescription>
+              <CardTitle className="text-2xl font-extrabold text-forest-900 flex items-baseline gap-1">
+                {impact && (impact.indicativeMixedBoundaryAggregateKg > 0 || impact.totalAvoidedKgCO2e > 0) ? (
+                  <>
+                    <span>{(impact.indicativeMixedBoundaryAggregateKg ?? impact.totalAvoidedKgCO2e).toFixed(2)}</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      kg (Mixed)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-lg font-medium text-muted-foreground">
+                    0.00 kg (Mixed)
+                  </span>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground pt-0">
+              Educational reference combining direct CO2 with lifecycle CO2e; not suitable for formal carbon accounting.
             </CardContent>
           </Card>
         </div>
@@ -318,12 +318,12 @@ export function SustainableImpactShell() {
             <div className="flex flex-wrap gap-3 pt-1">
               <span className="font-semibold text-charcoal-700">Verified Registries:</span>
               <a
-                href={FACTOR_SOURCES.CEA_2024.url}
+                href={FACTOR_SOURCES.CEA_2026.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-forest-700 underline inline-flex items-center gap-0.5"
               >
-                CEA Power Baseline v20.0
+                CEA Power Baseline v22.0 (FY 2025–26)
                 <ExternalLink className="h-3 w-3" />
               </a>
               <span>•</span>
@@ -722,12 +722,12 @@ export function SustainableImpactShell() {
                       }
                       className="w-full text-xs rounded border border-border p-2 bg-white"
                     >
-                      <option value="metro_transit">Electric Metro Rail (DMRC: 19 g CO2/p-km)</option>
+                      <option value="metro_transit">Electric Metro Rail (DMRC: 18 g CO2/p-km)</option>
                       <option value="city_bus">Municipal City Bus (CNG fleet: 45 g CO2/p-km)</option>
-                      <option value="electric_2w">Electric Two-Wheeler (EV Scooter: 25 g CO2/km)</option>
+                      <option value="electric_2w">Electric Two-Wheeler (EV Scooter: 24 g CO2/km)</option>
                       <option value="carpool_2p">Carpooling (2 Occupants: 71 g CO2/p-km)</option>
                       <option value="active_mobility">Active Walking / Bicycling (0 g CO2/km direct tailpipe)</option>
-                      <option value="remote_work">Remote Work / Telecommute (0 g CO2/km direct tailpipe)</option>
+                      <option value="remote_work">Remote Work / Telecommute (Avoids vehicular commute travel)</option>
                     </select>
                   </div>
                 </div>
@@ -809,7 +809,7 @@ export function SustainableImpactShell() {
                       Applicable Grid Emission Factor
                     </label>
                     <div className="p-2.5 rounded bg-white border border-border text-xs text-charcoal-800">
-                      <span className="font-semibold">0.716 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v20.0, Weighted Average including RES for FY 2022-23)
+                      <span className="font-semibold">0.675 kg CO2/kWh</span> (CEA India Power Sector Baseline Database v22.0, Weighted Average including RES for FY 2025–26)
                     </div>
                   </div>
                 </div>
@@ -882,7 +882,7 @@ export function SustainableImpactShell() {
                         Single-Use 500ml PET Water Bottles (0.044 kg CO2e / bottle, 18.5g EPA WARM v15)
                       </option>
                       <option value="reusable_shopping_bag">
-                        Single-Use HDPE Plastic Carry Bags (0.010 kg CO2e / bag, 5.5g EPA WARM v15)
+                        Single-Use HDPE Plastic Carry Bags (0.009 kg CO2e / bag, 5.5g EPA WARM v15 current mix)
                       </option>
                       <option value="composting_organic">
                         Kitchen Organic Scraps Composting (Qualitative Methane Prevention)

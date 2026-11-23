@@ -138,6 +138,9 @@ export const PersonalizedActionRecommendationSchema = z.object({
   environmentalBenefit: z.string().min(5),
   isCalculated: z.boolean(),
   estimatedAvoidedKgCO2e: z.number().nullable().optional(),
+  avoidedQuantity: z.number().nullable().optional(),
+  avoidedUnit: z.string().nullable().optional(),
+  accountingBoundary: z.string().nullable().optional(),
 });
 
 export const PersonalizedSustainabilityPlanSchema = z.object({
@@ -176,7 +179,10 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /eliminates?\s+all\s+(?:smog|pollution)/i,
   /stops?\s+air\s+pollution\s+in\s+your\s+city/i,
   /(?:walking|cycling|bicycling|bicycle)\s+(?:has|produces?|creates?)\s+zero\s+life-?cycle\s+emissions/i,
-  /operating\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?0\.716/i,
+  /operating\s+margin\s+(?:factor\s+)?(?:is\s+|of\s+)?(?:0\.716|0\.675)/i,
+  /remote\s+work\s+(?:has|produces?|creates?|is)\s+(?:completely\s+|universally\s+)?zero\s+(?:total\s+)?emissions/i,
+  /(?:requires?|needs?|must\s+be\s+used)\s+(?:>|more\s+than\s+)?(?:50|100)\s+(?:times|uses|reuses)\s+to\s+break\s+even/i,
+  /(?:1\.68|1\.852)\s+(?:kg\s+co2e|mtco2e)/i,
 ];
 
 /**

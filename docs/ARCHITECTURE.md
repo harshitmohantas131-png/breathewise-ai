@@ -428,20 +428,28 @@ The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainabl
 ### 10.2 Institutional Emission Factor Registry (`src/lib/impact/factor-registry.ts`)
 All factors originate from published institutional databases with audited accounting classifications:
 - **Central Electricity Authority (CEA), Ministry of Power, Government of India:**
-  - Baseline Database for the Indian Power Sector User Guide v20.0 (December 2024): All-India Weighted Average Grid Emission Rate including Renewable Energy Sources (RES) of $0.716\,\text{kg CO}_2/\text{kWh}$ ($0.716\,\text{tCO}_2/\text{MWh}$) for FY 2022–23; v22.0 update gives $0.710\,\text{kg CO}_2/\text{kWh}$ for FY 2024–25. Classified as location-based Scope 2 consumer socket accounting (distinct from the CDM Simple Operating Margin of $0.912\,\text{tCO}_2/\text{MWh}$). Gas basis: pure direct generation combustion $\text{CO}_2$. Official URL: `https://cea.nic.in/cdm-co2-baseline-view/`.
+  - Baseline Database for the Indian Power Sector User Guide Version 22.0 (August 2026): All-India Weighted Average Grid Emission Rate including Renewable Energy Sources (RES) of $0.675\,\text{kg CO}_2/\text{kWh}$ ($0.675\,\text{tCO}_2/\text{MWh}$) for FY 2025–26. Classified as location-based Scope 2 consumer socket accounting (distinct from CDM Simple Operating Margin of $0.912\,\text{tCO}_2/\text{MWh}$, Build Margin of $0.785\,\text{tCO}_2/\text{MWh}$, and Combined Margin of $0.849\,\text{tCO}_2/\text{MWh}$). Gas basis: direct generation combustion $\text{CO}_2$ only (not $\text{CO}_2\text{e}$, and not a complete life-cycle factor; excludes T&D losses and upstream supply chain). Historical scenarios preserved as explicitly dated entries: FY 2024–25 ($0.710\,\text{kg CO}_2/\text{kWh}$) and FY 2022–23 ($0.716\,\text{kg CO}_2/\text{kWh}$). Official URL: `https://cea.nic.in/cdm-co2-baseline-view/`.
 - **Automotive Research Association of India (ARAI) & TERI:**
-  - Direct operational tailpipe emissions under standard Modified Indian Driving Cycles (MIDC): Compact BS-VI petrol car ($0.142\,\text{kg CO}_2/\text{p-km}$), compact diesel car ($0.138\,\text{kg CO}_2/\text{p-km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{p-km}$), electric 2-wheeler ($0.025\,\text{kg CO}_2/\text{km}$ operational Scope 2 grid emissions), electric car ($0.093\,\text{kg CO}_2/\text{km}$), carpooling ($0.071\,\text{kg CO}_2/\text{p-km}$ for 2 passengers), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$ direct operational tailpipe).
-- **Delhi Metro Rail Corporation (DMRC) & TERI:**
-  - CarbonLite rapid transit operational traction footprint ($0.019\,\text{kg CO}_2/\text{passenger-km}$) evaluated at CEA national grid factor. Functional unit: passenger-km (p-km). Scope: Operational indirect grid (Scope 2). Gas basis: $\text{CO}_2$.
+  - Direct operational tailpipe emissions under standard Modified Indian Driving Cycles (MIDC): Compact BS-VI petrol car ($0.142\,\text{kg CO}_2/\text{p-km}$), compact diesel car ($0.138\,\text{kg CO}_2/\text{p-km}$), ride-hail cab ($0.155\,\text{kg CO}_2/\text{p-km}$), carpooling ($0.071\,\text{kg CO}_2/\text{p-km}$ for 2 passengers), and active mobility ($0.000\,\text{kg CO}_2/\text{km}$ direct operational tailpipe).
+- **Recalculated Transport Electricity Factors (CEA v22.0 @ 0.675 kg CO2/kWh):**
+  - Electric metro rail ($0.018\,\text{kg CO}_2/\text{p-km}$ based on $0.0265\,\text{kWh/p-km}$ traction power), electric two-wheeler ($0.024\,\text{kg CO}_2/\text{km}$ based on $0.035\,\text{kWh/km}$), and electric car ($0.088\,\text{kg CO}_2/\text{km}$ based on $0.130\,\text{kWh/km}$).
+- **Remote Work Commute Travel Accounting Boundary:**
+  - Telecommuting evaluates avoided vehicular commuter travel emissions only; it is not universally zero total emissions (excludes incremental home office electricity, heating, or cooling).
 - **Delhi Transport Corporation (DTC) & TERI:**
   - Municipal bus CNG fleet average ($0.045\,\text{kg CO}_2/\text{passenger-km}$). Functional unit: passenger-km (p-km). Scope: Direct operational tailpipe (Scope 1). Gas basis: $\text{CO}_2$.
 - **Active Mobility Scope Qualification:**
   - Walking and cycling have zero direct operational tailpipe emissions ($0.000\,\text{kg CO}_2/\text{km}$), but are never labeled as zero lifecycle emissions due to bicycle manufacturing embodied emissions and dietary replenishment.
 - **Bureau of Energy Efficiency (BEE):**
   - AC thermostat setpoint engineering guideline (~6% compressor energy savings per 1°C increase between 20°C and 26°C; qualified as an estimate that varies by outdoor weather, room volume, building envelope insulation, and inverter modulation) and UJALA LED lighting retrofit ($51\,\text{W}$ transparent power reduction per fixture: $(60\text{W}-9\text{W})\times\text{hours}\times\text{days}\times\text{bulbs}/1000$).
-- **US EPA WARM v15 & UNEP Packaging Life-Cycle Conversions:**
-  - Single-use 500ml PET bottle avoided ($0.044\,\text{kg CO}_2\text{e/bottle}$) based on standard $18.5\,\text{g}$ bottle mass and WARM v15 $-2.17\,\text{MTCO}_2\text{E/ton}$ source reduction factor (with explicit qualification of $>50$ reuse break-even for stainless steel bottles).
-  - Single-use 15-micron HDPE carrier bag avoided ($0.010\,\text{kg CO}_2\text{e/bag}$) based on standard $5.5\,\text{g}$ bag mass and WARM v15 $-1.68\,\text{MTCO}_2\text{E/ton}$ factor (with explicit qualification of $>100$ reuse break-even for cotton/jute totes).
+- **US EPA WARM v15 Packaging Factors & Provenance:**
+  - Single-use 500ml PET bottle avoided ($0.044\,\text{kg CO}_2\text{e/bottle}$) based on standard $18.5\,\text{g}$ bottle mass and WARM v15 $-2.17\,\text{MTCO}_2\text{E/ton}$ source reduction factor for current mix of inputs.
+  - Single-use 15-micron HDPE carrier bag avoided ($0.009\,\text{kg CO}_2\text{e/bag}$) based on standard $5.5\,\text{g}$ bag mass and WARM v15 $-1.42\,\text{MTCO}_2\text{E/ton}$ factor for current mix of inputs.
+  - Geographic limitation: US EPA WARM is a US-centric model and must not be presented as India-specific.
+- **Reusable Product Break-Even Qualifications:**
+  - Removed rigid, unsupported numerical claims (">50 uses", ">100 reuses"). Replaced with qualitative lifecycle explanations: durable stainless steel bottles and cloth totes embody manufacturing, transport, and ongoing washing energy, requiring routine, persistent daily reuse across their lifespan to achieve net greenhouse gas reductions over disposables.
+- **MANDATORY ACCOUNTING BOUNDARY SEPARATION:**
+  - Direct operational Scope 1/2 $\text{CO}_2$ emissions (transportation, grid electricity) are strictly separated from cradle-to-grave Scope 3 $\text{CO}_2\text{e}$ emissions (packaging waste). Subtotals are reported independently (`operationalTransportationKgCO2`, `operationalElectricityKgCO2`, `lifecycleWasteKgCO2e`). Any mixed-boundary aggregate (`indicativeMixedBoundaryAggregateKg`) is accompanied by an explicit educational disclaimer.
+- **Zero Fabricated Numbers for Unverified Categories:**
   - Residential kitchen composting strictly maintained as `isQualitativeOnly: true` with zero fabricated numerical carbon metrics.
 
 ### 10.3 Gemini Personalized Sustainability Planner (`src/lib/ai/sustainability-planner.ts`)
@@ -484,7 +492,7 @@ All factors originate from published institutional databases with audited accoun
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 296 passing tests across 30 suites)
+  - `npm run test` (Vitest unit and integration suites - 300 passing tests across 30 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

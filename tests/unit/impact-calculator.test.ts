@@ -94,8 +94,8 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
     it("calculates avoided emissions for daily metro transit vs petrol car", () => {
       // 15 km * 5 trips = 75 km total
       // Baseline (petrol car): 75 km * 0.142 kg CO2/km = 10.65 kg CO2
-      // Alternative (metro): 75 km * 0.019 kg CO2/km = 1.425 kg CO2
-      // Avoided: 10.65 - 1.425 = 9.225 kg CO2
+      // Alternative (metro): 75 km * 0.018 kg CO2/km = 1.35 kg CO2
+      // Avoided: 10.65 - 1.35 = 9.30 kg CO2
       const result = calculateTransportationImpact({
         distanceKm: 15,
         tripsPerWeek: 5,
@@ -106,14 +106,26 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
 
       expect(result.category).toBe("transportation");
       expect(result.baselineEmissionsKg).toBeCloseTo(10.65, 2);
-      expect(result.alternativeEmissionsKg).toBeCloseTo(1.425, 2);
-      expect(result.avoidedEmissionsKg).toBeCloseTo(9.225, 2);
+      expect(result.alternativeEmissionsKg).toBeCloseTo(1.35, 2);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(9.30, 2);
       expect(result.pollutantType).toBe("CO2");
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.steps.length).toBe(4);
       expect(result.steps[0].resultUnit).toBe("passenger-km");
       expect(result.factorsUsed.length).toBe(2);
       expect(result.assumptions.length).toBeGreaterThan(0);
+    });
+
+    it("evaluates remote work as avoided commuter vehicular travel emissions with boundary notice", () => {
+      const res = calculateTransportationImpact({
+        distanceKm: 15,
+        tripsPerWeek: 2,
+        baselineMode: "petrol_car",
+        alternativeMode: "remote_work",
+      });
+      // 30 km * 0.142 = 4.26 kg CO2
+      expect(res.avoidedEmissionsKg).toBeCloseTo(4.26, 2);
+      expect(res.steps[2].formula).toContain("Avoided commuter vehicular travel emissions only");
     });
 
     it("converts vehicle-km factors to passenger-km when occupancy > 1 is specified", () => {
@@ -219,15 +231,15 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
   // Level 5: Household Electricity Engine Tests
   // ==========================================================================
   describe("calculateElectricityImpact", () => {
-    it("calculates avoided emissions using official CEA India grid factor (0.716 kg CO2/kWh)", () => {
-      // 45 kWh saved * 0.716 = 32.22 kg CO2
+    it("calculates avoided emissions using official CEA India grid factor (0.675 kg CO2/kWh)", () => {
+      // 45 kWh saved * 0.675 = 30.375 kg CO2
       const result = calculateElectricityImpact({
         electricitySavedKwh: 45,
         periodDays: 30,
       });
 
       expect(result.category).toBe("household_energy");
-      expect(result.avoidedEmissionsKg).toBeCloseTo(32.22, 2);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(30.375, 2);
       expect(result.pollutantType).toBe("CO2");
       expect(result.isQualitativeOnly).toBe(false);
       expect(result.factorsUsed[0].id).toBe("GRID_INDIA_CEA");
@@ -275,15 +287,15 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
     });
 
     it("calculates avoided emissions for reusable shopping bags", () => {
-      // 15 bags * 0.010 kg CO2e/bag (5.5g HDPE carry bag) = 0.15 kg CO2e
+      // 15 bags * 0.009 kg CO2e/bag (5.5g HDPE carry bag) = 0.135 kg CO2e
       const result = calculateWasteImpact({
         itemType: "reusable_shopping_bag",
         countAvoided: 15,
       });
 
-      expect(result.avoidedEmissionsKg).toBeCloseTo(0.15, 2);
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.135, 2);
       expect(result.isQualitativeOnly).toBe(false);
-      expect(result.steps[0].formula).toContain("0.010 kg CO2e/bag");
+      expect(result.steps[0].formula).toContain("0.009 kg CO2e/bag");
     });
 
     it("returns qualitative-only without fabricated numbers for residential composting", () => {
@@ -313,7 +325,7 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
   // Level 5: Total Aggregate Impact Engine Tests
   // ==========================================================================
   describe("calculateTotalActionImpact", () => {
-    it("aggregates avoided emissions across transport, electricity, and waste", () => {
+    it("aggregates avoided emissions across transport, electricity, and waste with separated boundaries", () => {
       const total = calculateTotalActionImpact({
         selectedActionIds: ["transit_metro_commute", "energy_ac_temperature_setpoint"],
         customTransportation: {
@@ -333,11 +345,16 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
         },
       });
 
-      // Transport: 9.225 + Electricity: 32.22 + Waste: 0.88 = 42.325 kg CO2e (rounded to 42.33)
-      expect(total.totalAvoidedKgCO2e).toBeCloseTo(42.33, 1);
-      expect(total.transportationKgCO2e).toBeCloseTo(9.23, 1);
-      expect(total.electricityKgCO2e).toBeCloseTo(32.22, 1);
+      // Transport: 9.30 + Electricity: 30.375 + Waste: 0.88 = 40.555 -> 40.56 kg
+      expect(total.totalAvoidedKgCO2e).toBeCloseTo(40.56, 1);
+      expect(total.transportationKgCO2e).toBeCloseTo(9.30, 1);
+      expect(total.electricityKgCO2e).toBeCloseTo(30.38, 1);
       expect(total.wasteKgCO2e).toBeCloseTo(0.88, 1);
+      expect(total.operationalTransportationKgCO2).toBeCloseTo(9.30, 1);
+      expect(total.operationalElectricityKgCO2).toBeCloseTo(30.38, 1);
+      expect(total.lifecycleWasteKgCO2e).toBeCloseTo(0.88, 1);
+      expect(total.indicativeMixedBoundaryAggregateKg).toBeCloseTo(40.56, 1);
+      expect(total.boundarySeparationNotice).toBeDefined();
       expect(total.actionsCalculatedCount).toBe(3);
       expect(total.provenanceTrail.length).toBeGreaterThan(0);
       expect(
