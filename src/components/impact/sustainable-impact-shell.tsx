@@ -941,11 +941,18 @@ export function SustainableImpactShell() {
                         ))}
                       </div>
 
-                      <div className="text-[10px] text-muted-foreground pt-1">
-                        <strong>Source Provenance: </strong>
-                        {calcWasteResult.isQualitativeOnly
-                          ? "Qualitative ecological best practice (zero fabricated numerical factor)."
-                          : "US EPA Waste Reduction Model (WARM) v15 resin factor × illustrative item mass (avoided raw-material acquisition & manufacturing; conversion emissions not separately quantified; US model baseline)."}
+                      <div className="text-[10px] text-muted-foreground pt-1 space-y-0.5">
+                        <p>
+                          <strong>Source Provenance: </strong>
+                          {calcWasteResult.isQualitativeOnly
+                            ? "Qualitative ecological best practice (zero fabricated numerical factor)."
+                            : "US EPA Waste Reduction Model (WARM) v15 resin factor × illustrative item mass (avoided raw-material acquisition & manufacturing; conversion emissions not separately quantified; US model baseline)."}
+                        </p>
+                        {!calcWasteResult.isQualitativeOnly && (
+                          <p className="text-[9.5px] text-muted-foreground/90 italic">
+                            Mass assumption: 18.5g (PET) / 5.5g (HDPE) is an illustrative project benchmark, not an externally verified or certified industry average.
+                          </p>
+                        )}
                       </div>
                     </div>
                   ) : (

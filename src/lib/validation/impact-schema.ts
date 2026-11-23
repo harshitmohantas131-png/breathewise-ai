@@ -81,6 +81,12 @@ export const WasteCalculationInputSchema = z.object({
     .int("countAvoided must be an integer")
     .nonnegative("countAvoided cannot be negative")
     .max(10000, "countAvoided cannot exceed 10,000"),
+  customItemMassGrams: z
+    .number({ invalid_type_error: "customItemMassGrams must be a number" })
+    .positive("customItemMassGrams must be greater than 0")
+    .max(1000, "customItemMassGrams cannot exceed 1000 grams")
+    .optional(),
+  assumedMaterial: z.enum(["PET", "HDPE"]).optional(),
 });
 
 export const TrackedActionRecordSchema = z.object({
@@ -189,6 +195,16 @@ const FORBIDDEN_AIR_QUALITY_CLAIMS = [
   /(?:0\.675|cea)(?:[\s\w-]*?)(?:includes?|accounts?\s+for)\s+(?:t&d|transmission\s+and\s+distribution)\s+losses/i,
   /(?:includes?|accounts?\s+for)\s+(?:bottle\s+blow\s+molding|finished\s+product\s+conversion|film\s+extrusion)/i,
   /(?:18\.5\s*g|5\.5\s*g)\s+is\s+(?:the\s+)?(?:standard|universal|certified)\s+(?:weight|mass)/i,
+  /(?:18\.5\s*g|5\.5\s*g).{0,30}(?:is\s+(?:the|a)\s+)?(?:certified|official|verified)\s+(?:industry\s+)?(?:average|standard|measurement)/i,
+  /(?:certified|official|verified)\s+(?:industry\s+)?(?:average|standard).{0,30}(?:18\.5\s*g|5\.5\s*g)/i,
+  /(?:danish\s+epa|unep).{0,40}(?:reports?|measures?|established?|found|tested|lists?).{0,25}5\.5\s*g/i,
+  /(?:5\.5\s*g).{0,30}(?:reported|measured|sourced|established|found)\s+by\s+(?:the\s+)?danish\s+epa/i,
+  /danish\s+epa.{0,30}(?:hdpe|high-density\s+polyethylene)\s+bag/i,
+  /table\s+2(?:\.1)?\s+(?:reports?|lists?|establishes?).{0,20}5\.5\s*g/i,
+  /(?:epa|warm|bmc|beverage\s+marketing).{0,40}(?:reports?|measures?|established?|specifie?s?).{0,25}18\.5\s*g/i,
+  /(?:18\.5\s*g).{0,30}(?:reported|measured|sourced|established)\s+by\s+(?:the\s+)?(?:epa|warm|bmc|beverage\s+marketing)/i,
+  /(?:warm|resin)\s+(?:factors?|coefficients?|data).{0,35}(?:represents?|quantifies?|measures?)\s+complete\s+finished-?product\s+lifecycle/i,
+  /(?:resin\s+factors?).{0,35}(?:includes?|accounts?\s+for)\s+(?:all\s+)?(?:finished-?product|container\s+conversion|blow\s+molding|film\s+extrusion)/i,
   /(?:warm|source\s+reduction|plastic\s+factor).{0,35}(?:includes?|adds?|credits?)\s+(?:avoided\s+)?(?:landfill|combustion|incineration|end-of-life\s+credits?)/i,
   /(?:warm|packaging|plastics?).{0,30}(?:represents?\s+)?cradle-to-grave\s+packaging\s+savings/i,
   /(?:bottle|bag|plastic)\s+(?:factor|emissions?|savings?).{0,25}(?:includes?|accounts?\s+for)\s+(?:avoided\s+)?(?:landfill|combustion)\s+emissions/i,

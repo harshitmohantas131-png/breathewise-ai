@@ -325,6 +325,60 @@ describe("Sustainable Impact Deterministic Calculation Engine", () => {
         })
       ).toThrowError(/Invalid count/);
     });
+
+    it("supports configurable item mass for PET water bottles", () => {
+      // 20 bottles with custom 12g mass (0.012 kg * 2.392 kg CO2e/kg = 0.0287 kg CO2e/bottle; 20 * 0.028704 = 0.574 kg CO2e)
+      const result = calculateWasteImpact({
+        itemType: "reusable_water_bottle",
+        countAvoided: 20,
+        customItemMassGrams: 12,
+      });
+
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.57, 2);
+      expect(result.steps[0].formula).toContain("configured 12g");
+      expect(result.assumptions.some((a) => a.includes("Configured Item Mass: 12g"))).toBe(true);
+    });
+
+    it("supports configurable item mass and verified HDPE material for carry bags", () => {
+      // 15 bags with custom 8g mass (0.008 kg * 1.565 kg CO2e/kg = 0.01252 kg CO2e/bag; 15 * 0.01252 = 0.1878 kg CO2e)
+      const result = calculateWasteImpact({
+        itemType: "reusable_shopping_bag",
+        countAvoided: 15,
+        customItemMassGrams: 8,
+        assumedMaterial: "HDPE",
+      });
+
+      expect(result.avoidedEmissionsKg).toBeCloseTo(0.19, 2);
+      expect(result.steps[0].formula).toContain("configured 8g");
+      expect(result.assumptions.some((a) => a.includes("Configured Item Mass: 8g"))).toBe(true);
+      expect(result.assumptions.some((a) => a.includes("Assumed Product Material: HDPE"))).toBe(true);
+    });
+
+    it("rejects non-positive, NaN, or non-finite customItemMassGrams", () => {
+      expect(() =>
+        calculateWasteImpact({
+          itemType: "reusable_water_bottle",
+          countAvoided: 10,
+          customItemMassGrams: -5,
+        })
+      ).toThrowError(/Invalid customItemMassGrams/);
+
+      expect(() =>
+        calculateWasteImpact({
+          itemType: "reusable_water_bottle",
+          countAvoided: 10,
+          customItemMassGrams: 0,
+        })
+      ).toThrowError(/Invalid customItemMassGrams/);
+
+      expect(() =>
+        calculateWasteImpact({
+          itemType: "reusable_water_bottle",
+          countAvoided: 10,
+          customItemMassGrams: NaN,
+        })
+      ).toThrowError(/Invalid customItemMassGrams/);
+    });
   });
 
   // ==========================================================================

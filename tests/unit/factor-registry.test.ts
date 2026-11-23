@@ -161,13 +161,16 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(bottle?.itemMassGrams).toBe(18.5);
     expect(bottle?.itemMassProvenance).toBeDefined();
     expect(bottle?.itemMassProvenance?.isIllustrativeAssumption).toBe(true);
+    expect(bottle?.itemMassProvenance?.isDirectlyReportedInSource).toBe(false);
     expect(bottle?.itemMassProvenance?.sourceTitle).toBeDefined();
-    expect(bottle?.itemMassProvenance?.publisher).toContain("Environmental Protection Agency");
+    expect(bottle?.itemMassProvenance?.publisher).toContain("BreatheWiseAI Project Assumption");
     expect(bottle?.itemMassProvenance?.url).toMatch(/^https?:\/\//);
-    expect(bottle?.itemMassProvenance?.source).toContain("Beverage Marketing Corporation");
+    expect(bottle?.itemMassProvenance?.variationNotes).toContain("18.5g is an internal illustrative project assumption");
+    expect(bottle?.itemMassProvenance?.variationNotes).toContain("NOT established or certified by US EPA WARM or Beverage Marketing Corporation");
     expect(bottle?.assumptions.some((a) => a.includes("Product Conversion Limitation"))).toBe(true);
     expect(bottle?.assumptions.some((a) => a.includes("product-specific container conversion emissions"))).toBe(true);
-    expect(bottle?.assumptions.some((a) => a.includes("illustrative benchmark assumption"))).toBe(true);
+    expect(bottle?.assumptions.some((a) => a.includes("illustrative project assumption, NOT a certified industry average"))).toBe(true);
+    expect(bottle?.assumptions.some((a) => a.includes("NOT established by US EPA WARM or Beverage Marketing Corporation"))).toBe(true);
   });
 
   it("verifies HDPE bag item-mass provenance, illustrative assumption label, and film extrusion limitation", () => {
@@ -178,13 +181,23 @@ describe("Emission Factor Registry & Provenance", () => {
     expect(bag?.itemMassGrams).toBe(5.5);
     expect(bag?.itemMassProvenance).toBeDefined();
     expect(bag?.itemMassProvenance?.isIllustrativeAssumption).toBe(true);
-    expect(bag?.itemMassProvenance?.sourceTitle).toContain("Carrier Bags");
-    expect(bag?.itemMassProvenance?.publisher).toContain("Denmark");
-    expect(bag?.itemMassProvenance?.pageOrTable).toContain("Table 2.1");
-    expect(bag?.itemMassProvenance?.isDirectlyReportedInSource).toBe(true);
+    expect(bag?.itemMassProvenance?.isDirectlyReportedInSource).toBe(false);
+    expect(bag?.itemMassProvenance?.publisher).toContain("BreatheWiseAI Project Assumption");
+    expect(bag?.itemMassProvenance?.variationNotes).toContain("5.5g is an internal illustrative project assumption");
+    expect(bag?.itemMassProvenance?.variationNotes).toContain("NOT reported by the 2018 Danish EPA study");
     expect(bag?.assumptions.some((a) => a.includes("Product Conversion Limitation"))).toBe(true);
     expect(bag?.assumptions.some((a) => a.includes("product-specific container conversion emissions"))).toBe(true);
-    expect(bag?.assumptions.some((a) => a.includes("illustrative benchmark, not an official product standard"))).toBe(true);
+    expect(bag?.assumptions.some((a) => a.includes("illustrative project assumption without claiming external verification"))).toBe(true);
+    expect(bag?.assumptions.some((a) => a.includes("Danish EPA study (2018) reports LDPE carrier bags (17.9g to 29g) and does NOT establish a 5.5g HDPE bag"))).toBe(true);
+    expect(bag?.assumptions.some((a) => a.includes("LDPE measurements are not relabeled as HDPE"))).toBe(true);
+  });
+
+  it("verifies factor-to-material mapping (HDPE factor applied strictly to HDPE, PET to PET)", () => {
+    const bottle = getEmissionFactor("WASTE_PET_BOTTLE_AVOIDED");
+    expect(bottle?.assumptions.some((a) => a.includes("applied specifically to PET resin"))).toBe(true);
+
+    const bag = getEmissionFactor("WASTE_PLASTIC_BAG_AVOIDED");
+    expect(bag?.assumptions.some((a) => a.includes("applied strictly when the assumed material is verified as HDPE"))).toBe(true);
   });
 
   it("getFactorsByCategory filters entries accurately", () => {

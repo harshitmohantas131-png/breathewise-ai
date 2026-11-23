@@ -149,6 +149,8 @@ export interface WasteCalculationInput {
     | "composting_organic"
     | "general_waste_reduction";
   countAvoided: number;
+  customItemMassGrams?: number;
+  assumedMaterial?: "PET" | "HDPE";
 }
 
 export interface CalculationStep {

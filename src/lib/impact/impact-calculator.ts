@@ -331,11 +331,32 @@ export function calculateWasteImpact(
       "Invalid count: must be a non-negative finite integer of items avoided."
     );
   }
+  if (
+    input.customItemMassGrams !== undefined &&
+    (!isSafeNonNegativeNumber(input.customItemMassGrams) || input.customItemMassGrams <= 0)
+  ) {
+    throw new Error(
+      "Invalid customItemMassGrams item mass: must be a positive finite number in grams."
+    );
+  }
 
   // 2. Handle items with verified LCA factors
   if (input.itemType === "reusable_water_bottle") {
     const factor = EMISSION_FACTOR_REGISTRY.WASTE_PET_BOTTLE_AVOIDED;
-    const avoidedKg = input.countAvoided * factor.value;
+    const isCustomMass = input.customItemMassGrams !== undefined;
+    const assumedMassGrams = input.customItemMassGrams ?? factor.itemMassGrams ?? 18.5;
+    const assumedMassKg = assumedMassGrams / 1000;
+    const resinFactorPerKg = 2.392; // EPA WARM v15 PET current mix
+    const factorPerItem = isCustomMass
+      ? roundPrecision(assumedMassKg * resinFactorPerKg, 3)
+      : factor.value;
+    const avoidedKg = isCustomMass
+      ? roundPrecision(input.countAvoided * assumedMassKg * resinFactorPerKg, 3)
+      : roundPrecision(input.countAvoided * factor.value, 3);
+
+    const descLabel = isCustomMass
+      ? `configured mass of ${assumedMassGrams}g PET`
+      : "illustrative 18.5g bottle benchmark";
 
     return {
       category: "waste_reduction",
@@ -347,25 +368,47 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use 500ml PET beverage containers (illustrative 18.5g bottle benchmark; avoided raw-material acquisition and manufacturing emissions; conversion emissions not separately quantified; excludes blow-molding)",
-          formula: "Items avoided × Illustrative mass (0.0185 kg) × EPA WARM v15 resin source reduction factor (2.392 kg CO2e/kg PET avoided raw-material & manufacturing) = 0.044 kg CO2e/bottle",
+          description: `Avoided single-use 500ml PET beverage containers (${descLabel}; avoided raw-material acquisition and manufacturing emissions; conversion emissions not separately quantified; excludes blow-molding)`,
+          formula: isCustomMass
+            ? `Items avoided × configured ${assumedMassGrams}g mass (${assumedMassKg} kg) × EPA WARM v15 resin source reduction factor (${resinFactorPerKg} kg CO2e/kg PET avoided raw-material & manufacturing) = ${factorPerItem} kg CO2e/bottle`
+            : `Items avoided × Illustrative mass (${assumedMassKg} kg) × EPA WARM v15 resin source reduction factor (${resinFactorPerKg} kg CO2e/kg PET avoided raw-material & manufacturing) = ${factorPerItem} kg CO2e/bottle`,
           inputValues: {
             countAvoided: input.countAvoided,
-            factor: factor.value,
+            assumedMassGrams,
+            factorPerItem,
+            resinFactorPerKg,
           },
           resultValue: roundPrecision(avoidedKg, 3),
           resultUnit: "kg CO2e",
         },
       ],
       factorsUsed: [factor],
-      assumptions: [...factor.assumptions],
+      assumptions: [
+        ...factor.assumptions,
+        `Configured Item Mass: ${assumedMassGrams}g (${isCustomMass ? "User configured" : "Illustrative project benchmark assumption, not established by US EPA or BMC"}).`,
+        "Material: PET (Polyethylene Terephthalate).",
+      ],
       limitationsDisclaimer: METHODOLOGY_DISCLAIMER,
     };
   }
 
   if (input.itemType === "reusable_shopping_bag") {
+    const assumedMaterial = input.assumedMaterial ?? "HDPE";
     const factor = EMISSION_FACTOR_REGISTRY.WASTE_PLASTIC_BAG_AVOIDED;
-    const avoidedKg = input.countAvoided * factor.value;
+    const isCustomMass = input.customItemMassGrams !== undefined;
+    const assumedMassGrams = input.customItemMassGrams ?? factor.itemMassGrams ?? 5.5;
+    const assumedMassKg = assumedMassGrams / 1000;
+    const resinFactorPerKg = 1.565; // EPA WARM v15 HDPE current mix
+    const factorPerItem = isCustomMass
+      ? roundPrecision(assumedMassKg * resinFactorPerKg, 3)
+      : factor.value;
+    const avoidedKg = isCustomMass
+      ? roundPrecision(input.countAvoided * assumedMassKg * resinFactorPerKg, 3)
+      : roundPrecision(input.countAvoided * factor.value, 3);
+
+    const descLabel = isCustomMass
+      ? `configured mass of ${assumedMassGrams}g ${assumedMaterial}`
+      : "illustrative 5.5g bag benchmark";
 
     return {
       category: "waste_reduction",
@@ -377,18 +420,27 @@ export function calculateWasteImpact(
       isQualitativeOnly: false,
       steps: [
         {
-          description: "Avoided single-use HDPE plastic carry bags (illustrative 5.5g bag benchmark; avoided raw-material acquisition and manufacturing emissions; conversion emissions not separately quantified; excludes film extrusion)",
-          formula: "Bags avoided × Illustrative mass (0.0055 kg) × EPA WARM v15 resin source reduction factor (1.565 kg CO2e/kg HDPE avoided raw-material & manufacturing) = 0.009 kg CO2e/bag",
+          description: `Avoided single-use HDPE plastic carry bags (${descLabel}; avoided raw-material acquisition and manufacturing emissions; conversion emissions not separately quantified; excludes film extrusion)`,
+          formula: isCustomMass
+            ? `Bags avoided × configured ${assumedMassGrams}g mass (${assumedMassKg} kg) × EPA WARM v15 resin source reduction factor (${resinFactorPerKg} kg CO2e/kg HDPE avoided raw-material & manufacturing) = ${factorPerItem} kg CO2e/bag`
+            : `Bags avoided × Illustrative mass (${assumedMassKg} kg) × EPA WARM v15 resin source reduction factor (${resinFactorPerKg} kg CO2e/kg HDPE avoided raw-material & manufacturing) = ${factorPerItem} kg CO2e/bag`,
           inputValues: {
             countAvoided: input.countAvoided,
-            factor: factor.value,
+            assumedMassGrams,
+            assumedMaterial,
+            factorPerItem,
+            resinFactorPerKg,
           },
           resultValue: roundPrecision(avoidedKg, 3),
           resultUnit: "kg CO2e",
         },
       ],
       factorsUsed: [factor],
-      assumptions: [...factor.assumptions],
+      assumptions: [
+        ...factor.assumptions,
+        `Configured Item Mass: ${assumedMassGrams}g (${isCustomMass ? "User configured" : "Illustrative project benchmark assumption without external verification; Danish EPA evaluates LDPE, not HDPE"}).`,
+        `Assumed Product Material: ${assumedMaterial} (High-Density Polyethylene; WARM factor preserved strictly for HDPE).`,
+      ],
       limitationsDisclaimer: METHODOLOGY_DISCLAIMER,
     };
   }
@@ -562,7 +614,7 @@ export function calculateTotalActionImpact(params: {
       "Transportation comparisons evaluate direct operational emissions (Scope 1 tailpipe or Scope 2 traction electricity) in kg CO2 per passenger-km.",
       "Remote work calculations evaluate avoided vehicular commuter travel emissions only (not universally zero emissions; excludes incremental residential electricity/heating/cooling).",
       "Packaging waste reduction evaluates material source reduction in kg CO2e based on US EPA WARM v15 plastics chapter factors (PET: -2.17 MTCO2E/ton; HDPE: -1.42 MTCO2E/ton current mix). These factors represent avoided raw-material acquisition and manufacturing emissions only; they do NOT include avoided landfill or combustion emissions, and must not be described as complete cradle-to-grave packaging savings. Product-specific conversion processes (such as bottle stretch blow-molding or film extrusion) are not separately quantified by these resin factors. Furthermore, WARM is a US-centric model and must not be presented as India-specific.",
-      "Item mass figures (18.5g per 500ml PET bottle, 5.5g per HDPE carry bag) are illustrative assumptions rather than standardized product weights; actual commercial packaging weights vary widely by manufacturer and application.",
+      "Item mass figures (18.5g per 500ml PET bottle, 5.5g per HDPE carry bag) are illustrative project assumptions rather than certified industry averages or externally verified measurements. The calculation engine supports independently configurable item masses and materials.",
       "Reusable product break-even claims are qualitative: durable reusable containers and bags carry embodied manufacturing footprints and recurring washing demands requiring persistent long-term use rather than fixed numerical thresholds.",
       "MANDATORY ACCOUNTING BOUNDARY SEPARATION: Direct operational CO2 emissions (transportation, electricity) and life-cycle CO2e emissions (waste) are computed under different accounting boundaries and displayed separately. Indicative mixed-boundary aggregates are for educational context only.",
       "Theoretical greenhouse gas emissions avoided are distinct from real-time local particulate pollution (PM2.5/PM10).",

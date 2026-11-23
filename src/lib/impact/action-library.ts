@@ -281,7 +281,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "Avoids ~20 single-use bottles per month for an active urban commuter.",
       "Based on US EPA WARM v15 packaging source reduction factor for PET resin (avoided raw-material acquisition and manufacturing emissions: 0.0185 kg * 2.392 kg CO2e/kg = 0.044 kg CO2e/bottle; does not include avoided landfill or combustion credits).",
-      "Illustrative item mass assumption: 18.5g is an independently selected illustrative benchmark for a single-serve 500ml PET bottle; actual commercial bottle weights vary widely (9g–24g).",
+      "Illustrative item mass assumption: 18.5g is an independently selected illustrative project benchmark for a single-serve 500ml PET bottle (not established or certified by US EPA or Beverage Marketing Corporation; commercial bottle weights vary widely from 9g to 24g+).",
       "Product conversion limitation: the selected EPA WARM factor quantifies avoided resin raw material acquisition and manufacturing emissions; product-specific container conversion emissions (such as bottle stretch blow-molding) are not separately quantified.",
       "CRITICAL REUSABLE PRODUCT QUALIFICATION: A durable reusable bottle (stainless steel or glass) carries an embodied manufacturing footprint and ongoing washing demands. Genuine net greenhouse gas reductions require routine, persistent daily reuse over disposable PET bottles rather than any single universal break-even threshold.",
       "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",
@@ -310,7 +310,7 @@ export const SUSTAINABLE_ACTION_LIBRARY: SustainableAction[] = [
     assumptions: [
       "Avoids ~15 plastic carry bags per month.",
       "Based on US EPA WARM v15 packaging source reduction factor for current mix HDPE (avoided raw-material acquisition and manufacturing emissions: 0.0055 kg * 1.565 kg CO2e/kg = 0.0086 kg CO2e/bag rounded to 0.009 kg CO2e; does not include avoided landfill or combustion credits).",
-      "Illustrative item mass assumption: 5.5g is an independently selected illustrative benchmark for a thin grocery bag (Danish EPA LCA 2018); actual commercial bag weights vary widely (5g–15g).",
+      "Illustrative item mass assumption: 5.5g is an independently selected illustrative project benchmark for a thin HDPE carry bag without external verification (the 2018 Danish EPA study evaluates LDPE bags at 17.9g–29g and does not report a 5.5g HDPE bag; commercial bag weights vary widely from 4.5g to 15g+).",
       "Product conversion limitation: the selected EPA WARM factor quantifies avoided resin raw material acquisition and manufacturing emissions; product-specific bag converting and film extrusion emissions are not separately quantified.",
       "CRITICAL REUSABLE TOTE QUALIFICATION: A reusable cotton or jute tote bag requires significant agricultural, water, and manufacturing energy inputs and regular laundering. Reusable bags must be used consistently across their lifespan rather than stockpiled to achieve net greenhouse gas reductions compared to thin HDPE film.",
       "Geographic limitation: US EPA WARM is a US-centric model and does not represent an India-specific factor.",

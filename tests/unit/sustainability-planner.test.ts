@@ -304,6 +304,53 @@ describe("Gemini Sustainability Planner & Anti-Hallucination Guards", () => {
       expect(check.valid).toBe(false);
       expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
     });
+
+    it("rejects plans claiming Danish EPA reports 5.5g HDPE bags", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "The Danish EPA reports 5.5g HDPE carry bags in Table 2.1 of its 2018 study.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming EPA or BMC established an 18.5g PET bottle", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "US EPA WARM and Beverage Marketing Corporation established the 18.5g single-serve bottle weight.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
+
+    it("rejects plans claiming illustrative packaging masses are certified industry averages", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "The 18.5g bottle is a certified industry average measurement for plastic packaging.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+
+      const badPlan2: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "The 5.5g carry bag is an official certified standard under international plastic frameworks.",
+      };
+      const check2 = validateNoUnsupportedEcoClaims(badPlan2);
+      expect(check2.valid).toBe(false);
+    });
+
+    it("rejects plans claiming resin factors represent complete finished-product lifecycle emissions", () => {
+      const badPlan: PersonalizedSustainabilityPlan = {
+        ...validPlan,
+        summary: "These resin factors represent complete finished-product lifecycle emissions including bottle blow molding.",
+      };
+      const check = validateNoUnsupportedEcoClaims(badPlan);
+      expect(check.valid).toBe(false);
+      expect(check.violations.some((v) => v.includes("unsupported environmental claim"))).toBe(true);
+    });
   });
 
   // ==========================================================================
