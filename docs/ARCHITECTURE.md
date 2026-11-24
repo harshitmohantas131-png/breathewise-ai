@@ -507,7 +507,7 @@ The comparison engine deterministically computes differences between multiple ne
 - **OpenWeather Ordinal AQI Semantics:** OpenWeather's AQI is an ordinal 1–5 qualitative index. Percentage variances are mathematically invalid on ordinal scales and are strictly suppressed. The 1–5 index is never conflated with continuous 0–500 scales.
 - **Scale Compatibility Validation:** Flags comparisons between incompatible scales (e.g. Indian CPCB NAQI vs US EPA AQI vs OpenWeather qualitative 1–5 index) and suppresses numerical AQI deltas, while allowing independent pollutant concentration comparisons (e.g. PM2.5 in µg/m³) when methodologies match.
 - **Measurement Methodology Consistency:** Evaluates whether compared nodes share identical measurement physics. When comparing physical ground stations with modelled coordinate estimates, comparative deltas are strictly suppressed to avoid misleading equivalence.
-- **Temporal Alignment Check:** Warns when timestamps between compared observations differ by more than 120 minutes, suppressing comparative deltas.
+- **Temporal Alignment Check:** Warns when timestamps between compared observations differ by more than 60 minutes, suppressing comparative deltas.
 - **Coverage Transparency:** Explicitly enumerates missing or unmonitored pollutants per location.
 
 ### 11.3 Community API Security & Resiliency (`/api/community/air-quality`)

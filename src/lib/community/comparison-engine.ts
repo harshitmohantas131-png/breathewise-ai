@@ -116,9 +116,9 @@ export function compareCommunityLocations(
     const maxTime = Math.max(...timestamps);
     maxDeltaMinutes = Math.round((maxTime - minTime) / 60000);
 
-    if (maxDeltaMinutes > 120) {
+    if (maxDeltaMinutes > 60) {
       freshnessCompatible = false;
-      freshnessWarning = `Temporal Divergence: Observation timestamps differ by ${maxDeltaMinutes} minutes (>2 hours). In severe winter conditions, diurnal thermal inversions alter particulate concentrations rapidly between morning peaks and midday mixing, rendering asynchronous numerical deltas non-comparable.`;
+      freshnessWarning = `Temporal Divergence: Observation timestamps differ by ${maxDeltaMinutes} minutes (>60 minutes). In severe winter conditions, diurnal thermal inversions alter particulate concentrations rapidly between morning peaks and midday mixing, rendering asynchronous numerical deltas non-comparable.`;
       scientificWarnings.push(freshnessWarning);
     }
   }
@@ -202,7 +202,7 @@ export function compareCommunityLocations(
           item.percentDifference = null;
           item.higherLocationId = null;
           item.suppressionReason =
-            "Comparative delta suppressed: Observations were recorded more than 2 hours apart under dynamic diurnal conditions.";
+            `Comparative delta suppressed: Observations were recorded ${maxDeltaMinutes} minutes apart (>60 minutes) under dynamic diurnal conditions.`;
         } else if (valA !== null && valB !== null) {
           // Check unit compatibility
           const unitA = observations[0].reading?.metadata?.pollutantUnits?.[key] || unit;
@@ -274,6 +274,21 @@ export function compareCommunityLocations(
         status: "methodology_mismatch",
         explanation:
           "Numerical AQI delta suppressed: Comparing physical ground monitoring stations with provider-reported coordinate model estimates is methodologically incompatible.",
+      };
+    } else if (!freshnessCompatible) {
+      aqiComparison = {
+        isComparable: false,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: null,
+        percentDifference: null,
+        status: "temporal_divergence",
+        explanation:
+          `Numerical AQI delta suppressed: Observation timestamps differ by ${maxDeltaMinutes} minutes (>60 minutes). Asynchronous AQI comparison is invalid under dynamic diurnal atmospheric conditions.`,
       };
     } else if (!scaleCompatible || scaleA !== scaleB) {
       aqiComparison = {

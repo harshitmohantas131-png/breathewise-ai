@@ -89,6 +89,7 @@ export interface AQIComparisonResult {
     | "incompatible_scales"
     | "ordinal_scale_step_only"
     | "methodology_mismatch"
+    | "temporal_divergence"
     | "unavailable";
   explanation: string;
 }

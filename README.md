@@ -413,7 +413,7 @@ Level 6.0 & 6.0.1 establish a community-oriented air-quality intelligence founda
   - Suppresses numerical AQI deltas between incompatible scales (e.g. CPCB NAQI 0–500 vs OpenWeather 1–5), while independently allowing valid pollutant concentration comparisons (e.g. PM2.5 in µg/m³) when methodologies match.
 - **Measurement Methodology Compatibility & Delta Suppression:**
   - Evaluates measurement physics consistency. When comparing physical ground stations with modelled coordinate estimates, comparative deltas are strictly suppressed to avoid misleading equivalence.
-  - Validates temporal alignment (>120m divergence suppresses deltas) and pollutant unit compatibility.
+  - Validates temporal alignment (>60m divergence suppresses deltas) and pollutant unit compatibility.
 - **Data Freshness Engine (`DataFreshnessStatus`):**
   - Classifies observation telemetry as `fresh` (<60 min), `stale` (60–180 min), or `outdated` (>180 min) based on observation timestamps.
 - **Curated NCR Location Registry (`src/lib/community/location-registry.ts`):**

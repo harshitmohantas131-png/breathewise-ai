@@ -386,7 +386,7 @@ describe("Neighborhood Air Quality Comparison Engine", () => {
     expect(pm10Item?.difference).toBeCloseTo(85.2, 1);
   });
 
-  it("detects and flags temporal divergence when observation timestamps differ by >120 minutes", () => {
+  it("detects and flags temporal divergence when observation timestamps differ by >60 minutes", () => {
     const twoAndHalfHoursAgo = new Date(Date.now() - 150 * 60000).toISOString();
 
     const obsA: CommunityObservation = {
@@ -418,7 +418,168 @@ describe("Neighborhood Air Quality Comparison Engine", () => {
     expect(result.isDirectlyComparable).toBe(false);
     expect(result.freshnessCompatibility.compatible).toBe(false);
     expect(result.freshnessCompatibility.warning).toContain("Temporal Divergence");
+    expect(result.freshnessCompatibility.warning).toContain(">60 minutes");
     expect(result.freshnessCompatibility.maxTimestampDeltaMinutes).toBeGreaterThanOrEqual(149);
+
+    // Verify pollutant deltas are suppressed
+    const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+    expect(pm25Item?.isComparable).toBe(false);
+    expect(pm25Item?.difference).toBeNull();
+    expect(pm25Item?.suppressionReason).toContain(">60 minutes");
+
+    // Verify AQI comparison is suppressed
+    expect(result.aqiComparison?.isComparable).toBe(false);
+    expect(result.aqiComparison?.numericalDelta).toBeNull();
+    expect(result.aqiComparison?.status).toBe("temporal_divergence");
+    expect(result.aqiComparison?.explanation).toContain(">60 minutes");
+  });
+
+  describe("Temporal Alignment & Boundary Integrity (59, 60, 61 minutes)", () => {
+    it("allows numerical pollutant deltas and marks compatible at 59-minute difference", () => {
+      const baseTime = Date.now();
+      const timeA = new Date(baseTime).toISOString();
+      const timeB = new Date(baseTime - 59 * 60000).toISOString();
+
+      const obsA: CommunityObservation = {
+        locationId: locA.id,
+        location: locA,
+        status: "available",
+        observedAt: timeA,
+        fetchedAt: timeA,
+        freshnessStatus: "fresh",
+        freshnessAgeMinutes: 0,
+        reading: sampleReadingA,
+        dataQualityNotes: [],
+      };
+
+      const obsB: CommunityObservation = {
+        locationId: locB.id,
+        location: locB,
+        status: "available",
+        observedAt: timeB,
+        fetchedAt: timeA,
+        freshnessStatus: "fresh",
+        freshnessAgeMinutes: 59,
+        reading: sampleReadingB,
+        dataQualityNotes: [],
+      };
+
+      const result = compareCommunityLocations([obsA, obsB]);
+
+      expect(result.freshnessCompatibility.maxTimestampDeltaMinutes).toBe(59);
+      expect(result.freshnessCompatibility.compatible).toBe(true);
+      expect(result.freshnessCompatibility.warning).toBeUndefined();
+      expect(result.isDirectlyComparable).toBe(true);
+
+      const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+      expect(pm25Item?.isComparable).toBe(true);
+      expect(pm25Item?.difference).not.toBeNull();
+      expect(pm25Item?.suppressionReason).toBeUndefined();
+
+      // Both are CPCB continuous scale: AQI comparison is comparable
+      expect(result.aqiComparison?.isComparable).toBe(true);
+      expect(result.aqiComparison?.numericalDelta).not.toBeNull();
+      expect(result.aqiComparison?.status).toBe("comparable");
+    });
+
+    it("allows numerical pollutant deltas and marks compatible at exactly 60-minute boundary", () => {
+      const baseTime = Date.now();
+      const timeA = new Date(baseTime).toISOString();
+      const timeB = new Date(baseTime - 60 * 60000).toISOString();
+
+      const obsA: CommunityObservation = {
+        locationId: locA.id,
+        location: locA,
+        status: "available",
+        observedAt: timeA,
+        fetchedAt: timeA,
+        freshnessStatus: "fresh",
+        freshnessAgeMinutes: 0,
+        reading: sampleReadingA,
+        dataQualityNotes: [],
+      };
+
+      const obsB: CommunityObservation = {
+        locationId: locB.id,
+        location: locB,
+        status: "available",
+        observedAt: timeB,
+        fetchedAt: timeA,
+        freshnessStatus: "fresh",
+        freshnessAgeMinutes: 60,
+        reading: sampleReadingB,
+        dataQualityNotes: [],
+      };
+
+      const result = compareCommunityLocations([obsA, obsB]);
+
+      expect(result.freshnessCompatibility.maxTimestampDeltaMinutes).toBe(60);
+      expect(result.freshnessCompatibility.compatible).toBe(true);
+      expect(result.freshnessCompatibility.warning).toBeUndefined();
+      expect(result.isDirectlyComparable).toBe(true);
+
+      const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+      expect(pm25Item?.isComparable).toBe(true);
+      expect(pm25Item?.difference).not.toBeNull();
+      expect(pm25Item?.suppressionReason).toBeUndefined();
+
+      expect(result.aqiComparison?.isComparable).toBe(true);
+      expect(result.aqiComparison?.numericalDelta).not.toBeNull();
+      expect(result.aqiComparison?.status).toBe("comparable");
+    });
+
+    it("suppresses numerical pollutant and AQI deltas at 61-minute difference (>60 minutes)", () => {
+      const baseTime = Date.now();
+      const timeA = new Date(baseTime).toISOString();
+      const timeB = new Date(baseTime - 61 * 60000).toISOString();
+
+      const obsA: CommunityObservation = {
+        locationId: locA.id,
+        location: locA,
+        status: "available",
+        observedAt: timeA,
+        fetchedAt: timeA,
+        freshnessStatus: "fresh",
+        freshnessAgeMinutes: 0,
+        reading: sampleReadingA,
+        dataQualityNotes: [],
+      };
+
+      const obsB: CommunityObservation = {
+        locationId: locB.id,
+        location: locB,
+        status: "available",
+        observedAt: timeB,
+        fetchedAt: timeA,
+        freshnessStatus: "stale",
+        freshnessAgeMinutes: 61,
+        reading: sampleReadingB,
+        dataQualityNotes: [],
+      };
+
+      const result = compareCommunityLocations([obsA, obsB]);
+
+      expect(result.freshnessCompatibility.maxTimestampDeltaMinutes).toBe(61);
+      expect(result.freshnessCompatibility.compatible).toBe(false);
+      expect(result.freshnessCompatibility.warning).toContain("Temporal Divergence");
+      expect(result.freshnessCompatibility.warning).toContain("61 minutes (>60 minutes)");
+      expect(result.isDirectlyComparable).toBe(false);
+
+      // Verify numerical deltas are suppressed across all pollutants
+      const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+      expect(pm25Item?.isComparable).toBe(false);
+      expect(pm25Item?.difference).toBeNull();
+      expect(pm25Item?.percentDifference).toBeNull();
+      expect(pm25Item?.higherLocationId).toBeNull();
+      expect(pm25Item?.suppressionReason).toContain("Observations were recorded 61 minutes apart (>60 minutes)");
+
+      // Verify AQI comparison is also suppressed
+      expect(result.aqiComparison?.isComparable).toBe(false);
+      expect(result.aqiComparison?.numericalDelta).toBeNull();
+      expect(result.aqiComparison?.percentDifference).toBeNull();
+      expect(result.aqiComparison?.status).toBe("temporal_divergence");
+      expect(result.aqiComparison?.explanation).toContain("differ by 61 minutes (>60 minutes)");
+    });
   });
 
   it("tracks missing pollutants accurately without fabricating numbers", () => {
