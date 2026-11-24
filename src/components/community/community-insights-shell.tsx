@@ -297,7 +297,7 @@ export function CommunityInsightsShell() {
                     >
                       {selectedObservation.location.classification === "physical_station"
                         ? "Physical Station"
-                        : "Modelled Point"}
+                        : "Modelled Coordinate"}
                     </Badge>
                   </div>
                 </CardHeader>
@@ -309,10 +309,14 @@ export function CommunityInsightsShell() {
                       <div className="p-4 rounded-xl bg-offwhite-surface/80 border border-border flex items-center justify-between">
                         <div>
                           <span className="text-[11px] uppercase tracking-wider text-muted-foreground block font-medium">
-                            CPCB Sub-Index AQI
+                            {selectedObservation.reading.scale === "openweather"
+                              ? "OpenWeather Qualitative Index"
+                              : `${selectedObservation.reading.scale.toUpperCase()} AQI`}
                           </span>
                           <span className="text-3xl font-black text-charcoal-900">
-                            {selectedObservation.reading.aqi}
+                            {selectedObservation.reading.scale === "openweather"
+                              ? `${selectedObservation.reading.aqi}/5`
+                              : selectedObservation.reading.aqi}
                           </span>
                         </div>
                         <div className="text-right">
@@ -320,7 +324,9 @@ export function CommunityInsightsShell() {
                             {selectedObservation.reading.category}
                           </span>
                           <span className="text-[10px] text-muted-foreground block mt-1">
-                            Scale: {selectedObservation.reading.scale.toUpperCase()}
+                            {selectedObservation.reading.scale === "openweather"
+                              ? "Ordinal 1–5 Rating"
+                              : `Scale: ${selectedObservation.reading.scale.toUpperCase()}`}
                           </span>
                         </div>
                       </div>
@@ -482,13 +488,15 @@ export function CommunityInsightsShell() {
                           >
                             {obs.location.classification === "physical_station"
                               ? "Physical Station"
-                              : "Modelled Point"}
+                              : "Modelled Coordinate"}
                           </span>
                         </td>
                         <td className="p-3">
                           {obs.reading ? (
                             <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-charcoal-900">{obs.reading.aqi}</span>
+                              <span className="font-bold text-charcoal-900">
+                                {obs.reading.scale === "openweather" ? `${obs.reading.aqi}/5` : obs.reading.aqi}
+                              </span>
                               <span className="text-[10px] text-muted-foreground capitalize">
                                 ({obs.reading.category})
                               </span>
@@ -621,6 +629,67 @@ export function CommunityInsightsShell() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/60">
+                    {/* Overall AQI Comparison Row */}
+                    {comparisonResult.aqiComparison && (
+                      <tr className="bg-forest-50/20 border-b border-border/80">
+                        <td className="p-3 font-semibold text-charcoal-900">
+                          <div>OVERALL AQI / INDEX</div>
+                          <div className="text-[10px] text-muted-foreground font-normal">
+                            Scale: {comparisonResult.aqiComparison.scaleA?.toUpperCase()} vs{" "}
+                            {comparisonResult.aqiComparison.scaleB?.toUpperCase()}
+                          </div>
+                        </td>
+                        {comparisonResult.comparedLocationIds.map((id) => {
+                          const obs = comparedObservations.find((o) => o.locationId === id);
+                          const reading = obs?.reading;
+                          if (!reading) {
+                            return (
+                              <td key={id} className="p-3 text-muted-foreground italic">
+                                Unavailable
+                              </td>
+                            );
+                          }
+                          const isOW = reading.scale === "openweather";
+                          return (
+                            <td key={id} className="p-3 font-bold text-charcoal-900">
+                              {isOW ? `${reading.aqi}/5 (${reading.category})` : `${reading.aqi} (${reading.category})`}
+                            </td>
+                          );
+                        })}
+                        {comparisonResult.comparedLocationIds.length === 2 && (
+                          <td className="p-3 text-right">
+                            {comparisonResult.aqiComparison.isComparable &&
+                            comparisonResult.aqiComparison.numericalDelta !== null &&
+                            comparisonResult.aqiComparison.numericalDelta !== undefined ? (
+                              <div>
+                                <span className="font-semibold text-charcoal-800">
+                                  {comparisonResult.aqiComparison.numericalDelta > 0
+                                    ? `+${comparisonResult.aqiComparison.numericalDelta}`
+                                    : comparisonResult.aqiComparison.numericalDelta}{" "}
+                                  {comparisonResult.aqiComparison.status === "ordinal_scale_step_only"
+                                    ? "steps"
+                                    : "pts"}
+                                </span>
+                                {comparisonResult.aqiComparison.percentDifference !== null ? (
+                                  <span className="text-[10.5px] text-muted-foreground block">
+                                    ({comparisonResult.aqiComparison.percentDifference}% variance)
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-muted-foreground block italic">
+                                    (Ordinal index: % variance suppressed)
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-amber-800 text-[10.5px] italic block">
+                                {comparisonResult.aqiComparison.explanation}
+                              </span>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    )}
+
                     {comparisonResult.pollutantDeltas.map((item) => (
                       <tr key={item.pollutant} className="hover:bg-offwhite-surface/40">
                         <td className="p-3 font-semibold text-charcoal-900">
@@ -647,7 +716,7 @@ export function CommunityInsightsShell() {
                         })}
                         {comparisonResult.comparedLocationIds.length === 2 && (
                           <td className="p-3 text-right">
-                            {item.difference !== undefined && item.difference !== null ? (
+                            {item.isComparable && item.difference !== undefined && item.difference !== null ? (
                               <span
                                 className={`font-semibold ${
                                   item.difference > 0
@@ -665,7 +734,9 @@ export function CommunityInsightsShell() {
                                 )}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground italic">N/A</span>
+                              <span className="text-muted-foreground text-[10.5px] italic block">
+                                {item.suppressionReason || "Non-comparable"}
+                              </span>
                             )}
                           </td>
                         )}

@@ -20,7 +20,7 @@ describe("Community Air Quality Intelligence API Route", () => {
       country: "India",
     },
     timestamp: "2026-11-23T10:00:00.000Z",
-    provider: "OpenWeather Air Pollution Model (CAMS Reanalysis)",
+    provider: "OpenWeather Air Pollution API",
     healthRecommendations: {
       generalPopulation: "Active children and adults should reduce prolonged outdoor exertion.",
       sensitiveGroups: "People with respiratory disease should avoid outdoor exertion.",

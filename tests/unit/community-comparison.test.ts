@@ -24,7 +24,7 @@ describe("Neighborhood Air Quality Comparison Engine", () => {
       country: "India",
     },
     timestamp: "2026-11-23T10:00:00.000Z",
-    provider: "OpenWeather Air Pollution Model (CAMS Reanalysis)",
+    provider: "OpenWeather Air Pollution API",
     healthRecommendations: {
       generalPopulation: "Active children and adults should avoid prolonged outdoor exertion.",
       sensitiveGroups: "People with respiratory disease should avoid all outdoor exertion.",
@@ -69,7 +69,7 @@ describe("Neighborhood Air Quality Comparison Engine", () => {
       country: "India",
     },
     timestamp: "2026-11-23T10:00:00.000Z",
-    provider: "OpenWeather Air Pollution Model (CAMS Reanalysis)",
+    provider: "OpenWeather Air Pollution API",
     healthRecommendations: {
       generalPopulation: "Active children and adults should reduce prolonged outdoor exertion.",
       sensitiveGroups: "People with respiratory disease should avoid outdoor exertion.",
@@ -247,8 +247,143 @@ describe("Neighborhood Air Quality Comparison Engine", () => {
     expect(result.measurementTypeCompatibility.compatible).toBe(false);
     expect(result.measurementTypeCompatibility.warning).toContain("Methodological Divergence");
     expect(
-      result.scientificWarnings.some((w) => w.includes("ground sensor stations and modelled"))
+      result.scientificWarnings.some((w) => w.includes("ground sensor stations and provider-reported"))
     ).toBe(true);
+
+    // Suppresses misleading numerical comparative deltas
+    expect(result.pollutantDeltas.every((p) => p.isComparable === false)).toBe(true);
+    expect(result.pollutantDeltas.every((p) => p.difference === null)).toBe(true);
+    expect(result.pollutantDeltas.every((p) => p.percentDifference === null)).toBe(true);
+    expect(result.pollutantDeltas[0].suppressionReason).toContain("Comparative delta suppressed");
+
+    // Suppresses AQI delta
+    expect(result.aqiComparison?.isComparable).toBe(false);
+    expect(result.aqiComparison?.numericalDelta).toBeNull();
+    expect(result.aqiComparison?.status).toBe("methodology_mismatch");
+
+    // Preserves individual values
+    const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+    expect(pm25Item?.valuesByLocation[locA.id]).toBe(165.4);
+    expect(pm25Item?.valuesByLocation[physicalLoc.id]).toBe(110.2);
+  });
+
+  it("strictly enforces OpenWeather AQI rules: ordinal index step only, no percentage delta, never treated as continuous 0-500", () => {
+    const readingOWA: AirQualityReading = {
+      ...sampleReadingA,
+      scale: "openweather",
+      aqi: 4, // 1-5 index (Poor)
+      category: "poor",
+    };
+
+    const readingOWB: AirQualityReading = {
+      ...sampleReadingB,
+      scale: "openweather",
+      aqi: 2, // 1-5 index (Fair)
+      category: "moderate", // Fair mapped category
+    };
+
+    const obsA: CommunityObservation = {
+      locationId: locA.id,
+      location: locA,
+      status: "available",
+      observedAt: nowIso,
+      fetchedAt: nowIso,
+      freshnessStatus: "fresh",
+      freshnessAgeMinutes: 10,
+      reading: readingOWA,
+      dataQualityNotes: [],
+    };
+
+    const obsB: CommunityObservation = {
+      locationId: locB.id,
+      location: locB,
+      status: "available",
+      observedAt: nowIso,
+      fetchedAt: nowIso,
+      freshnessStatus: "fresh",
+      freshnessAgeMinutes: 10,
+      reading: readingOWB,
+      dataQualityNotes: [],
+    };
+
+    const result = compareCommunityLocations([obsA, obsB]);
+
+    expect(result.aqiComparison).not.toBeNull();
+    expect(result.aqiComparison?.isComparable).toBe(true);
+    expect(result.aqiComparison?.scaleA).toBe("openweather");
+    expect(result.aqiComparison?.scaleB).toBe("openweather");
+    expect(result.aqiComparison?.aqiA).toBe(4);
+    expect(result.aqiComparison?.aqiB).toBe(2);
+
+    // Ordinal step delta: 4 - 2 = 2 steps
+    expect(result.aqiComparison?.numericalDelta).toBe(2);
+
+    // STRICT: Percentage difference MUST BE null on ordinal scales
+    expect(result.aqiComparison?.percentDifference).toBeNull();
+    expect(result.aqiComparison?.status).toBe("ordinal_scale_step_only");
+    expect(result.aqiComparison?.explanation).toContain(
+      "percentage variances are mathematically invalid on ordinal scales"
+    );
+
+    // Pollutant concentration comparisons in µg/m³ remain fully functional
+    const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+    expect(pm25Item?.isComparable).toBe(true);
+    expect(pm25Item?.difference).toBeCloseTo(55.2, 1);
+  });
+
+  it("suppresses numerical AQI deltas between incompatible scales while allowing independent pollutant concentration comparisons", () => {
+    const readingOW: AirQualityReading = {
+      ...sampleReadingB,
+      scale: "openweather",
+      aqi: 3,
+      category: "moderate",
+    };
+
+    const obsA: CommunityObservation = {
+      locationId: locA.id,
+      location: locA,
+      status: "available",
+      observedAt: nowIso,
+      fetchedAt: nowIso,
+      freshnessStatus: "fresh",
+      freshnessAgeMinutes: 10,
+      reading: sampleReadingA, // CPCB scale (0-500)
+      dataQualityNotes: [],
+    };
+
+    const obsB: CommunityObservation = {
+      locationId: locB.id,
+      location: locB,
+      status: "available",
+      observedAt: nowIso,
+      fetchedAt: nowIso,
+      freshnessStatus: "fresh",
+      freshnessAgeMinutes: 10,
+      reading: readingOW, // OpenWeather scale (1-5)
+      dataQualityNotes: [],
+    };
+
+    const result = compareCommunityLocations([obsA, obsB]);
+
+    // Scale compatibility fails
+    expect(result.scaleCompatibility.compatible).toBe(false);
+
+    // Numerical AQI delta is suppressed
+    expect(result.aqiComparison?.isComparable).toBe(false);
+    expect(result.aqiComparison?.numericalDelta).toBeNull();
+    expect(result.aqiComparison?.percentDifference).toBeNull();
+    expect(result.aqiComparison?.status).toBe("incompatible_scales");
+    expect(result.aqiComparison?.explanation).toContain("Incompatible AQI scales");
+
+    // BUT compatible pollutant concentrations in µg/m³ are compared independently!
+    const pm25Item = result.pollutantDeltas.find((p) => p.pollutant === "pm25");
+    expect(pm25Item?.isComparable).toBe(true);
+    expect(pm25Item?.difference).toBeCloseTo(55.2, 1);
+    expect(pm25Item?.higherLocationId).toBe(locA.id);
+
+    const pm10Item = result.pollutantDeltas.find((p) => p.pollutant === "pm10");
+    expect(pm10Item?.isComparable).toBe(true);
+    expect(pm10Item?.difference).toBeCloseTo(85.2, 1);
   });
 
   it("detects and flags temporal divergence when observation timestamps differ by >120 minutes", () => {

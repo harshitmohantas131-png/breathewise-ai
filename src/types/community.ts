@@ -1,11 +1,12 @@
 import { AirQualityReading, AQIScale, PollutantConcentrations } from "./aqi";
 
 /**
- * Distinguishes physical ground-level sensor stations from modelled/reanalysis grid coordinates.
+ * Distinguishes physical ground-level sensor stations from provider-reported coordinate model estimates.
  *
  * SCIENTIFIC INTEGRITY RULE:
- * Never label an ordinary coordinate-based reanalysis result (such as OpenWeather's gridded CAMS model)
- * as a physical monitoring station.
+ * Never label an ordinary coordinate-based model result (such as OpenWeather's coordinate estimate)
+ * as a physical monitoring station. The underlying model, data sources, and spatial grid resolution
+ * must be explicitly identified or represented as undisclosed if not verified by provider documentation.
  */
 export type MonitoringClassification = "physical_station" | "modelled_coordinate";
 
@@ -66,9 +67,30 @@ export interface PollutantComparisonItem {
   pollutant: MonitoredPollutantKey;
   unit: string;
   valuesByLocation: Record<string, number | null>;
-  difference?: number | null; // LocationA - LocationB when comparing exactly 2
+  isComparable: boolean;
+  difference?: number | null; // LocationA - LocationB when comparing exactly 2 and methodologies match
   percentDifference?: number | null;
   higherLocationId?: string | null;
+  suppressionReason?: string;
+}
+
+export interface AQIComparisonResult {
+  isComparable: boolean;
+  scaleA?: AQIScale;
+  scaleB?: AQIScale;
+  aqiA?: number | null;
+  aqiB?: number | null;
+  categoryA?: string | null;
+  categoryB?: string | null;
+  numericalDelta?: number | null;
+  percentDifference?: number | null; // Strictly null for OpenWeather or incompatible scales
+  status:
+    | "comparable"
+    | "incompatible_scales"
+    | "ordinal_scale_step_only"
+    | "methodology_mismatch"
+    | "unavailable";
+  explanation: string;
 }
 
 export interface CommunityComparisonResult {
@@ -90,6 +112,7 @@ export interface CommunityComparisonResult {
     maxTimestampDeltaMinutes: number;
     warning?: string;
   };
+  aqiComparison?: AQIComparisonResult | null;
   pollutantDeltas: PollutantComparisonItem[];
   missingPollutantsByLocation: Record<string, MonitoredPollutantKey[]>;
   scientificWarnings: string[];

@@ -397,29 +397,39 @@ The Sustainable Impact Analyzer (`/sustainable-impact` and `POST /api/sustainabl
 
 ---
 
-## 11. Community Air Quality Intelligence Foundation (Level 6.0 Implementation)
+## 11. Community Air Quality Intelligence Foundation (Level 6.0 & 6.0.1 Audited Implementation)
 
-Level 6.0 introduces a community-oriented air-quality intelligence foundation that allows users to explore available monitoring locations, compare observed pollution conditions, understand data coverage, and prepare for future community-level recommendations.
+Level 6.0 & 6.0.1 establish a community-oriented air-quality intelligence foundation that allows users to explore available monitoring locations, compare observed pollution conditions, understand data coverage, and inspect data freshness—backed by strict provenance integrity and comparative mathematics guardrails.
 
 ### Key Architecture & Capabilities:
 - **Strict Monitoring Classification (`MonitoringClassification`):**
-  - Distinguishes physical reference stations (`physical_station`), indicative hyper-local sensors (`low_cost_sensor`), and numerical dispersion models (`modelled_coordinate`).
-  - **Scientific Integrity Rule:** OpenWeather coordinate queries evaluate gridded CAMS reanalysis models (~25 km resolution) and are strictly classified as `modelled_coordinate`. They are never misrepresented as physical monitoring hardware.
+  - Distinguishes physical reference stations (`physical_station`), indicative hyper-local sensors (`low_cost_sensor`), and provider-reported coordinate model estimates (`modelled_coordinate`).
+  - **Scientific Provenance Rule (Level 6.0.1 Audit):** OpenWeather coordinate queries evaluate provider-reported numerical atmospheric model estimates. Unless officially documented, underlying dispersion models (e.g. CAMS), spatial grid resolutions (e.g. 0.25°), and exact reanalysis update frequencies are represented as "Undisclosed by provider".
+  - Curated coordinates are application-selected reference points, not verified ground monitoring installations or whole-neighborhood representations.
+- **OpenWeather Ordinal AQI Comparison Semantics:**
+  - OpenWeather's AQI is an ordinal 1–5 qualitative index (1=Good to 5=Very Poor).
+  - Strictly prohibits percentage AQI differences on the 1–5 scale.
+  - Never treats the 1–5 index as a continuous 0–500 scale.
+  - Suppresses numerical AQI deltas between incompatible scales (e.g. CPCB NAQI 0–500 vs OpenWeather 1–5), while independently allowing valid pollutant concentration comparisons (e.g. PM2.5 in µg/m³) when methodologies match.
+- **Measurement Methodology Compatibility & Delta Suppression:**
+  - Evaluates measurement physics consistency. When comparing physical ground stations with modelled coordinate estimates, comparative deltas are strictly suppressed to avoid misleading equivalence.
+  - Validates temporal alignment (>120m divergence suppresses deltas) and pollutant unit compatibility.
 - **Data Freshness Engine (`DataFreshnessStatus`):**
   - Classifies observation telemetry as `fresh` (<60 min), `stale` (60–180 min), or `outdated` (>180 min) based on observation timestamps.
-- **Curated Location Registry (`src/lib/community/location-registry.ts`):**
-  - 7 NCR community locations: Anand Vihar, Central Delhi, Dwarka, Rohini, Okhla, Noida Sector 62, and Gurugram Cyber City.
-  - Transparent provenance metadata disclosing numerical simulation models, update frequency, and spatial grid limitations.
+- **Curated NCR Location Registry (`src/lib/community/location-registry.ts`):**
+  - 7 NCR reference coordinates: Anand Vihar, Central Delhi, Dwarka, Rohini, Okhla, Noida Sector 62, and Gurugram Cyber City.
+  - Transparent provenance metadata disclosing undisclosed model sources and reference coordinate bounds.
 - **Neighborhood Comparison Engine (`src/lib/community/comparison-engine.ts`):**
   - Deterministic pollutant-by-pollutant delta calculations (absolute differences and percentage variance).
   - Scale compatibility checks preventing invalid comparisons between distinct AQI standards (CPCB NAQI vs US EPA vs OpenWeather).
-  - Spatial and temporal alignment validation (flags differences between physical stations and modelled coordinates, or observations taken more than 60 minutes apart).
+  - Explicit AQI comparison structure (`aqiComparison`) preserving original qualitative categories and suppressing invalid percentage deltas.
   - Missing pollutant tracking to clearly disclose data coverage gaps.
   - **Scientific Guardrails:**
     - Explicitly prohibits aggregating incomplete community monitors into an "official" citywide AQI.
     - Explicitly prohibits ranking neighborhoods as "safer" or "dangerous" to prevent misleading conclusions from sparse observational nodes.
 - **Community Air Quality API (`/api/community/air-quality`):**
-  - GET and POST handlers supporting multi-location queries and filtering.
+  - GET and POST handlers supporting multi-location queries, registry filtering, and bounded requests.
+  - Bounding-box requests filter only within registered locations, preventing uncontrolled upstream queries.
   - Rate limiting (30 requests/minute per client IP via `communityRateLimiter`).
   - Strict 32 KB payload size limit (returns 413 `PAYLOAD_TOO_LARGE`).
   - Resilient partial failure handling: if upstream provider queries fail for one location, the remaining locations resolve successfully while failed nodes report null readings.
@@ -428,6 +438,7 @@ Level 6.0 introduces a community-oriented air-quality intelligence foundation th
   - Dedicated App Router page (`src/app/community-insights/page.tsx`).
   - Multi-view switcher: Split View, Map Only, Table Only.
   - Interactive Leaflet map with distinct visual markers (circles for modelled coordinates, squares for physical stations), AQI color bands, popups, and transparent legend.
+  - Color bands properly map OpenWeather 1–5 categories independently from 0–500 scales.
   - **No False Continuous Heatmaps:** Avoids deceptive continuous interpolation meshes that suggest micro-scale station coverage where only regional gridded estimates exist.
   - Side-by-side comparative pollutant breakdown cards with prominent guardrail disclaimers.
 
@@ -442,7 +453,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 348 tests across 33 suites)
+# Unit & Integration Tests (Vitest - 351 tests across 33 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -469,7 +480,8 @@ npm run build
 - **Completed:** Level 5.4 (Final Scientific Provenance Correction: CEA Version 22.0 official values with OM: 0.963 tCO2/MWh, BM: 0.446 tCO2/MWh, CM: 0.705 tCO2/MWh, net generation basis, EPA WARM v15 avoided raw-material acquisition and manufacturing scope without false landfill/combustion credits, verified container conversion limitations without invented factors, strengthened item-mass provenance for 18.5g PET and 5.5g HDPE carry bag, 311 tests passing across 30 suites).
 - **Completed:** Level 5.5 (Packaging Mass Provenance Finalization: audit and correction of HDPE bag and PET bottle provenance; removed false Danish EPA attribution for 5.5g HDPE bag; established 18.5g and 5.5g as explicitly selected illustrative project benchmarks; verified EPA WARM resin factors apply strictly to corresponding verified materials; made item mass and material independently configurable in the calculation engine and schema; reinforced AI anti-hallucination guardrails; 319 tests passing across 30 suites).
 - **Completed:** Level 5.5.1 (Final Factor Integrity: material-factor matching validation, custom mass constraints [0–1000g], 323 tests passing across 30 suites).
-- **Completed:** Level 6.0 (Community Air Quality Intelligence Foundation: strict monitoring classifications with gridded CAMS reanalysis model vs physical sensor distinction, data freshness engine, curated NCR location registry, deterministic neighborhood comparison engine, 32KB payload and 30 req/min rate-limited API route `/api/community/air-quality` with partial failure resilience, dedicated `/community-insights` page with interactive Leaflet map, split/map/table views, and scientific guardrails against false citywide aggregation or neighborhood safety rankings; 348 tests passing across 33 suites).
-- **Status:** Level 6.0 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 6.1.
+- **Completed:** Level 6.0 (Community Air Quality Intelligence Foundation: strict monitoring classifications, data freshness engine, curated NCR location registry, deterministic neighborhood comparison engine, 32KB payload and 30 req/min rate-limited API route `/api/community/air-quality` with partial failure resilience, dedicated `/community-insights` page with interactive Leaflet map, split/map/table views, and scientific guardrails against false citywide aggregation or neighborhood safety rankings; 348 tests passing across 33 suites).
+- **Completed:** Level 6.0.1 (Community Data Provenance & Comparison Integrity Audit: removed unsupported CAMS attribution, 0.25° spatial grid claims, and hourly reanalysis assertions, representing them as "Undisclosed by provider"; renamed curated entries as application-selected reference points without implying entire neighborhood representation; enforced OpenWeather ordinal 1–5 AQI rules prohibiting percentage differences, treating as continuous 0–500, or calculating cross-scale deltas; suppressed misleading deltas for incompatible measurement methodologies; enabled independent pollutant concentration comparisons; 351 tests passing across 33 suites).
+- **Status:** Level 6.0.1 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 6.1.
 
 

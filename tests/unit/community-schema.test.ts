@@ -31,7 +31,33 @@ describe("Community Air Quality Intelligence Domain & Schemas", () => {
       expect(openWeatherLocations.length).toBeGreaterThan(0);
       openWeatherLocations.forEach((loc) => {
         expect(loc.classification).toBe("modelled_coordinate");
-        expect(loc.provenance.limitations).toContain("0.25°");
+        expect(loc.name).toContain("Reference Point");
+      });
+    });
+
+    it("enforces Level 6.0.1 audit rules: no unsupported CAMS, 0.25° resolution, or hourly reanalysis claims", () => {
+      COMMUNITY_MONITORING_LOCATIONS.forEach((loc) => {
+        // 1. No unsupported CAMS claims
+        expect(loc.provider).not.toContain("CAMS");
+        expect(loc.provenance.sourceName).not.toContain("CAMS");
+        expect(loc.provenance.description).not.toContain("CAMS");
+        expect(loc.provenance.limitations).not.toContain("CAMS");
+
+        // 2. No unsupported 0.25° or 25km spatial resolution claims
+        expect(loc.provenance.limitations).not.toContain("0.25°");
+        expect(loc.provenance.limitations).not.toContain("25 km");
+        expect(loc.provenance.spatialResolution).not.toContain("0.25°");
+
+        // 3. No unsupported hourly reanalysis claims
+        expect(loc.provenance.updateFrequency).not.toMatch(/hourly reanalysis/i);
+
+        // 4. Spatial resolution and update frequency explicitly represented as undisclosed
+        expect(loc.provenance.spatialResolution).toMatch(/undisclosed/i);
+        expect(loc.provenance.updateFrequency).toMatch(/undisclosed/i);
+
+        // 5. Does not imply representing an entire neighborhood
+        expect(loc.provenance.limitations).toContain("application-selected reference point");
+        expect(loc.provenance.limitations).toContain("does not represent a physical ground monitoring station or the entire neighborhood");
       });
     });
 

@@ -2,14 +2,15 @@ import {
   CommunityObservation,
   CommunityComparisonResult,
   PollutantComparisonItem,
+  AQIComparisonResult,
   MonitoredPollutantKey,
 } from "@/types/community";
 
 export const CITYWIDE_AGGREGATION_DISCLAIMER =
-  "Official Citywide AQI Prohibition: An official citywide air quality index CANNOT be calculated by mathematically averaging disparate neighborhood observations. Under CPCB statutory guidelines, official citywide NAQI requires certified Continuous Ambient Air Quality Monitoring Stations (CAAQMS) reporting statutory 24-hour time-weighted averages across regulatory criteria pollutants. Averaging local microclimates or modelled reanalysis points creates false precision and obscures severe localized exposure spikes.";
+  "Official Citywide AQI Prohibition: An official citywide air quality index CANNOT be calculated by mathematically averaging disparate neighborhood observations or coordinate estimates. Under CPCB statutory guidelines, official citywide NAQI requires certified Continuous Ambient Air Quality Monitoring Stations (CAAQMS) reporting statutory 24-hour time-weighted averages across regulatory criteria pollutants. Averaging local microclimates or modelled coordinate estimates creates false precision and obscures severe localized exposure spikes.";
 
 export const SAFETY_RANKING_PROHIBITION_DISCLAIMER =
-  "Neighborhood Safety Ranking Prohibition: BreatheWiseAI strictly prohibits ranking neighborhoods as 'safer' or 'more dangerous' based on limited monitoring coverage. Differences in monitoring density, wind corridors, point-source emission spikes, and microclimate terrain mean that an area with fewer monitored points cannot be assumed to have cleaner air. Residents must exercise protective precautions based on prevailing regional smog conditions.";
+  "Neighborhood Safety Ranking Prohibition: BreatheWiseAI strictly prohibits ranking neighborhoods as 'safer' or 'more dangerous' based on limited monitoring coverage or coordinate estimates. Differences in monitoring density, wind corridors, point-source emission spikes, and microclimate terrain mean that an area with fewer monitored points or lower coordinate model estimates cannot be assumed to have cleaner air. Residents must exercise protective precautions based on prevailing regional smog conditions.";
 
 export const ALL_MONITORED_POLLUTANTS: {
   key: MonitoredPollutantKey;
@@ -49,6 +50,7 @@ export function compareCommunityLocations(
         maxTimestampDeltaMinutes: 0,
         warning: "No observations provided.",
       },
+      aqiComparison: null,
       pollutantDeltas: [],
       missingPollutantsByLocation: {},
       scientificWarnings: ["At least two observations are required to perform a neighborhood comparison."],
@@ -79,7 +81,7 @@ export function compareCommunityLocations(
     scaleCompatible = false;
     scaleWarning = `Scale Incompatibility: Observations use divergent AQI scales (${scalesPresent.join(
       ", "
-    )}). A CPCB NAQI (0-500) reading cannot be directly compared against US EPA AQI or OpenWeather 1-5 index without mathematical distortion.`;
+    )}). An Indian CPCB NAQI (0-500) reading cannot be directly compared against US EPA AQI or OpenWeather 1-5 ordinal index without mathematical distortion. Numerical AQI deltas are suppressed between divergent scales, though compatible individual pollutant concentrations (µg/m³) are compared below.`;
     scientificWarnings.push(scaleWarning);
   }
 
@@ -96,7 +98,7 @@ export function compareCommunityLocations(
   if (distinctTypes.length > 1) {
     measurementTypeCompatible = false;
     measurementTypeWarning =
-      "Methodological Divergence: Comparison includes both physical ground sensor stations and modelled gridded reanalysis points. Physical stations capture hyper-local street-level boundary layers and traffic plumes, whereas modelled points represent spatial averages across a 0.25° grid (~25 km resolution).";
+      "Methodological Divergence: Comparison includes both physical ground sensor stations and provider-reported coordinate model estimates. Physical stations capture hyper-local street-level boundary layers and traffic plumes, whereas modelled coordinate estimates represent regional numerical simulations with undisclosed spatial resolution and data sources. Direct comparative deltas between these methodologies are suppressed.";
     scientificWarnings.push(measurementTypeWarning);
   }
 
@@ -116,7 +118,7 @@ export function compareCommunityLocations(
 
     if (maxDeltaMinutes > 120) {
       freshnessCompatible = false;
-      freshnessWarning = `Temporal Divergence: Observation timestamps differ by ${maxDeltaMinutes} minutes (>2 hours). In severe winter conditions, diurnal thermal inversions alter particulate concentrations rapidly between morning peaks and midday mixing, rendering asynchronous comparisons misleading.`;
+      freshnessWarning = `Temporal Divergence: Observation timestamps differ by ${maxDeltaMinutes} minutes (>2 hours). In severe winter conditions, diurnal thermal inversions alter particulate concentrations rapidly between morning peaks and midday mixing, rendering asynchronous numerical deltas non-comparable.`;
       scientificWarnings.push(freshnessWarning);
     }
   }
@@ -176,6 +178,7 @@ export function compareCommunityLocations(
         pollutant: key,
         unit,
         valuesByLocation,
+        isComparable: true,
       };
 
       // Pairwise difference when exactly 2 locations
@@ -185,19 +188,146 @@ export function compareCommunityLocations(
         const valA = valuesByLocation[idA];
         const valB = valuesByLocation[idB];
 
-        if (valA !== null && valB !== null) {
-          const diff = Math.round((valA - valB) * 10) / 10;
-          item.difference = diff;
-          const avg = (valA + valB) / 2;
-          item.percentDifference =
-            avg > 0 ? Math.round((Math.abs(diff) / avg) * 1000) / 10 : 0;
-          item.higherLocationId = diff > 0 ? idA : diff < 0 ? idB : null;
+        // Methodology, temporal, and unit compatibility checks
+        if (!measurementTypeCompatible) {
+          item.isComparable = false;
+          item.difference = null;
+          item.percentDifference = null;
+          item.higherLocationId = null;
+          item.suppressionReason =
+            "Comparative delta suppressed: Comparison between physical ground sensors and modelled coordinate estimates is methodologically incompatible.";
+        } else if (!freshnessCompatible) {
+          item.isComparable = false;
+          item.difference = null;
+          item.percentDifference = null;
+          item.higherLocationId = null;
+          item.suppressionReason =
+            "Comparative delta suppressed: Observations were recorded more than 2 hours apart under dynamic diurnal conditions.";
+        } else if (valA !== null && valB !== null) {
+          // Check unit compatibility
+          const unitA = observations[0].reading?.metadata?.pollutantUnits?.[key] || unit;
+          const unitB = observations[1].reading?.metadata?.pollutantUnits?.[key] || unit;
+
+          if (unitA !== unitB) {
+            item.isComparable = false;
+            item.difference = null;
+            item.percentDifference = null;
+            item.higherLocationId = null;
+            item.suppressionReason =
+              `Comparative delta suppressed: Incompatible pollutant units (${unitA} vs ${unitB}).`;
+          } else {
+            const diff = Math.round((valA - valB) * 10) / 10;
+            item.difference = diff;
+            const avg = (valA + valB) / 2;
+            item.percentDifference =
+              avg > 0 ? Math.round((Math.abs(diff) / avg) * 1000) / 10 : 0;
+            item.higherLocationId = diff > 0 ? idA : diff < 0 ? idB : null;
+          }
         }
       }
 
       pollutantDeltas.push(item);
     }
   });
+
+  // 5. AQI Scale Comparison Evaluation (Strict Ordinal & Scale Incompatibility Rules)
+  let aqiComparison: AQIComparisonResult | null = null;
+
+  if (observations.length === 2) {
+    const obsA = observations[0];
+    const obsB = observations[1];
+    const readA = obsA.reading;
+    const readB = obsB.reading;
+
+    const scaleA = readA?.scale;
+    const scaleB = readB?.scale;
+    const aqiA = readA?.aqi ?? null;
+    const aqiB = readB?.aqi ?? null;
+    const catA = readA?.category ? String(readA.category) : null;
+    const catB = readB?.category ? String(readB.category) : null;
+
+    if (!readA || !readB || aqiA === null || aqiB === null) {
+      aqiComparison = {
+        isComparable: false,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: null,
+        percentDifference: null,
+        status: "unavailable",
+        explanation: "One or both observations lack active air quality readings.",
+      };
+    } else if (!measurementTypeCompatible) {
+      aqiComparison = {
+        isComparable: false,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: null,
+        percentDifference: null,
+        status: "methodology_mismatch",
+        explanation:
+          "Numerical AQI delta suppressed: Comparing physical ground monitoring stations with provider-reported coordinate model estimates is methodologically incompatible.",
+      };
+    } else if (!scaleCompatible || scaleA !== scaleB) {
+      aqiComparison = {
+        isComparable: false,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: null,
+        percentDifference: null,
+        status: "incompatible_scales",
+        explanation: `Numerical AQI delta suppressed: Incompatible AQI scales (${scaleA} vs ${scaleB}). Each scale uses distinct index ranges, breakpoints, and averaging conventions.`,
+      };
+    } else if (scaleA === "openweather") {
+      // Both are OpenWeather: ordinal 1-5 scale!
+      // Rule 1: Never calculate percentage AQI differences using OpenWeather 1-5 index.
+      // Rule 2: Never treat it as a 0-500 scale.
+      const delta = aqiA - aqiB;
+      aqiComparison = {
+        isComparable: true,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: delta,
+        percentDifference: null, // STRICT: Strictly null on ordinal scale
+        status: "ordinal_scale_step_only",
+        explanation:
+          "OpenWeather reports an ordinal qualitative index (1–5). Category step difference is reported (+1 to +4 steps), but percentage variances are mathematically invalid on ordinal scales and are strictly suppressed.",
+      };
+    } else {
+      // Continuous 0-500 scales (CPCB or US EPA)
+      const diff = Math.round((aqiA - aqiB) * 10) / 10;
+      const avg = (aqiA + aqiB) / 2;
+      const pct = avg > 0 ? Math.round((Math.abs(diff) / avg) * 1000) / 10 : 0;
+      aqiComparison = {
+        isComparable: true,
+        scaleA,
+        scaleB,
+        aqiA,
+        aqiB,
+        categoryA: catA,
+        categoryB: catB,
+        numericalDelta: diff,
+        percentDifference: pct,
+        status: "comparable",
+        explanation: `Continuous ${scaleA?.toUpperCase()} AQI scale comparison.`,
+      };
+    }
+  }
 
   // Overall Direct Comparability Determination
   const isDirectlyComparable =
@@ -232,6 +362,7 @@ export function compareCommunityLocations(
       maxTimestampDeltaMinutes: maxDeltaMinutes,
       warning: freshnessWarning,
     },
+    aqiComparison,
     pollutantDeltas,
     missingPollutantsByLocation,
     scientificWarnings,

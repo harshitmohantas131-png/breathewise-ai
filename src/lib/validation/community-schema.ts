@@ -53,6 +53,17 @@ export const CommunityAirQualityRequestSchema = z.object({
     .min(1, "At least one location ID must be specified.")
     .max(20, "Cannot query more than 20 community locations simultaneously.")
     .optional(),
+  boundingBox: z
+    .object({
+      minLat: z.number().min(-90).max(90),
+      maxLat: z.number().min(-90).max(90),
+      minLon: z.number().min(-180).max(180),
+      maxLon: z.number().min(-180).max(180),
+    })
+    .refine((b) => b.minLat <= b.maxLat && b.minLon <= b.maxLon, {
+      message: "minLat must be <= maxLat and minLon must be <= maxLon.",
+    })
+    .optional(),
   scale: z.enum(["cpcb", "us-epa", "openweather"]).optional().default("cpcb"),
 });
 

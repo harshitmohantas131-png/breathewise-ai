@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 const COMMUNITY_API_DISCLAIMER =
-  "Community Air Quality Intelligence is provided for public awareness and comparative exposure analysis. Observations classified as 'modelled_coordinate' represent regional numerical atmospheric reanalysis models (0.25° CAMS grid) and are not physical monitoring stations. Disparate neighborhood observations must not be averaged to construct an official citywide AQI.";
+  "Community Air Quality Intelligence is provided for public awareness and comparative exposure analysis. Observations classified as 'modelled_coordinate' represent provider-reported numerical atmospheric model estimates for application-selected reference points and are not physical ground monitoring stations. Disparate neighborhood observations must not be averaged to construct an official citywide AQI.";
 
 /**
  * Handles fetching observations for a list of location IDs with partial-failure tolerance.
@@ -63,10 +63,11 @@ async function fetchCommunityObservations(
             `Provider: ${loc.provider}`,
             `Classification: ${
               loc.classification === "modelled_coordinate"
-                ? "Modelled Gridded Reanalysis (CAMS 0.25° resolution)"
+                ? "Modelled Coordinate Estimate (Provider-reported model; exact grid resolution and sources undisclosed)"
                 : "Continuous Ambient Air Quality Monitoring Station (Physical)"
             }`,
-            `Spatial Resolution: ${loc.provenance.spatialResolution || "Station point"}`,
+            `Spatial Resolution: ${loc.provenance.spatialResolution || "Undisclosed by provider"}`,
+            "Curated coordinates represent application-selected reference points, not verified environmental monitoring installations or entire neighborhoods.",
           ],
         };
       } catch (err: unknown) {

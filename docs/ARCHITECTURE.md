@@ -475,15 +475,15 @@ All factors originate from published institutional databases with audited accoun
 
 ---
 
-## 11. Community Air Quality Intelligence Architecture (Level 6.0)
+## 11. Community Air Quality Intelligence Architecture (Level 6.0 & 6.0.1 Audited)
 
-Level 6.0 introduces the architectural foundation for community-scale air quality observation, multi-neighborhood comparison, and transparent sensor provenance.
+Level 6.0 & 6.0.1 introduce the architectural foundation for community-scale air quality observation, multi-neighborhood comparison, and transparent sensor provenance.
 
 ### 11.1 Monitoring Classification & Scientific Integrity
 Air quality measurement systems exhibit fundamentally different operational physics and error bounds. BreatheWiseAI enforces three distinct classifications:
 - `physical_station`: Fixed reference monitoring stations (e.g. CPCB Continuous Ambient Air Quality Monitoring Stations, US EPA Federal Reference Methods).
 - `low_cost_sensor`: Indicative local optical particle counters (e.g. PurpleAir, community monitors) subject to ambient humidity and particle composition artifacts.
-- `modelled_coordinate`: Atmospheric numerical simulation or satellite-assimilated reanalysis fields (e.g. Copernicus Atmosphere Monitoring Service CAMS via OpenWeather on a 0.25° grid).
+- `modelled_coordinate`: Provider-reported coordinate model estimates (e.g. OpenWeather Air Pollution API coordinate estimates).
 
 ```
    ┌─────────────────────────────────────────────────────────────────┐
@@ -494,23 +494,25 @@ Air quality measurement systems exhibit fundamentally different operational phys
            ▼                        ▼                        ▼
  ┌───────────────────┐    ┌───────────────────┐    ┌───────────────────┐
  │ physical_station  │    │  low_cost_sensor  │    │modelled_coordinate│
- │ Fixed reference   │    │ Indicative local  │    │ Numerical CAMS    │
- │ monitor (CPCB/EPA)│    │ optical counters  │    │ reanalysis model  │
+ │ Fixed reference   │    │ Indicative local  │    │ Provider-reported │
+ │ monitor (CPCB/EPA)│    │ optical counters  │    │ model simulation  │
  └───────────────────┘    └───────────────────┘    └───────────────────┘
 ```
 
-**Scientific Integrity Guardrail:** Standard coordinate queries to the OpenWeather Air Pollution API sample a numerical reanalysis model smoothed across a 0.25° regional grid cell (~25 km resolution). The system strictly enforces the `modelled_coordinate` classification and prohibits misrepresenting gridded estimates as physical ground-station hardware.
+**Scientific Provenance Guardrail (Level 6.0.1 Audit):** Standard coordinate queries to the OpenWeather Air Pollution API sample a numerical model estimate. Specific claims regarding underlying model sources (e.g., CAMS), spatial grid resolutions (e.g., 0.25° or ~25 km), and reanalysis update frequencies are represented as "Undisclosed by provider" unless verified by technical specifications. Curated coordinates are application-selected reference points, not verified ground monitoring installations or whole-neighborhood representations.
 
 ### 11.2 Neighborhood Comparison Engine (`src/lib/community/comparison-engine.ts`)
 The comparison engine deterministically computes differences between multiple neighborhood observations:
 - **Pollutant Deltas:** Absolute difference (`diff = locA - locB`) and relative percentage difference (`(locA - locB) / locB * 100`).
-- **Scale Compatibility Validation:** Flags comparisons between incompatible scales (e.g. Indian CPCB NAQI vs US EPA AQI vs OpenWeather qualitative 1–5 index).
-- **Measurement Methodology Consistency:** Evaluates whether compared nodes share identical measurement physics (e.g. warning when comparing a physical ground station against a gridded reanalysis model).
-- **Temporal Alignment Check:** Warns when timestamps between compared observations differ by more than 60 minutes.
+- **OpenWeather Ordinal AQI Semantics:** OpenWeather's AQI is an ordinal 1–5 qualitative index. Percentage variances are mathematically invalid on ordinal scales and are strictly suppressed. The 1–5 index is never conflated with continuous 0–500 scales.
+- **Scale Compatibility Validation:** Flags comparisons between incompatible scales (e.g. Indian CPCB NAQI vs US EPA AQI vs OpenWeather qualitative 1–5 index) and suppresses numerical AQI deltas, while allowing independent pollutant concentration comparisons (e.g. PM2.5 in µg/m³) when methodologies match.
+- **Measurement Methodology Consistency:** Evaluates whether compared nodes share identical measurement physics. When comparing physical ground stations with modelled coordinate estimates, comparative deltas are strictly suppressed to avoid misleading equivalence.
+- **Temporal Alignment Check:** Warns when timestamps between compared observations differ by more than 120 minutes, suppressing comparative deltas.
 - **Coverage Transparency:** Explicitly enumerates missing or unmonitored pollutants per location.
 
 ### 11.3 Community API Security & Resiliency (`/api/community/air-quality`)
 - **GET & POST Handlers:** Support location ID filtering, bounding queries, and full registry retrieval.
+- **Bounding Box Integrity:** Bounding-box requests filter only within registered reference coordinates, preventing arbitrary coordinate queries or uncontrolled upstream load.
 - **Payload Limits:** 32 KB JSON request limit enforced via raw byte length checking (returns 413 `PAYLOAD_TOO_LARGE`).
 - **Rate Limiting:** Dedicated in-memory token-bucket limiter (`communityRateLimiter`) allowing 30 requests/minute per client IP (returns 429 `RATE_LIMITED` with `Retry-After`).
 - **Partial Failure Resilience:** When querying multiple upstream locations, network or provider failures for individual locations do not fail the overall request. Failed locations return `reading: null` with clear error metadata while valid locations return complete telemetry.
@@ -549,7 +551,7 @@ The comparison engine deterministically computes differences between multiple ne
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 348 passing tests across 33 suites)
+  - `npm run test` (Vitest unit and integration suites - 351 passing tests across 33 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 

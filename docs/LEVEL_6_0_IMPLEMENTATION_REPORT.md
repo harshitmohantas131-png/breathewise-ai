@@ -34,11 +34,11 @@ Air quality measurement systems exhibit fundamentally distinct physics, operatio
 export type MonitoringClassification =
   | "physical_station"    // Reference monitor (e.g. CPCB CAAQMS, US EPA FRM/FEM)
   | "low_cost_sensor"     // Indicative optical particle counter (e.g. PurpleAir)
-  | "modelled_coordinate"; // Gridded numerical reanalysis model (e.g. CAMS via OpenWeather)
+  | "modelled_coordinate"; // Provider-reported coordinate model estimate
 ```
 
 > [!IMPORTANT]
-> **OpenWeather CAMS Scientific Rule:** Standard coordinate queries to the OpenWeather Air Pollution API evaluate numerical reanalysis models on a 0.25° grid (~25 km spatial resolution). The registry and schema strictly enforce `classification: "modelled_coordinate"`. They are **never** labelled as physical monitoring stations.
+> **OpenWeather Provenance Rule (Audited in Level 6.0.1):** Standard coordinate queries to the OpenWeather Air Pollution API evaluate numerical model estimates. Specific assertions regarding underlying model sources (e.g. CAMS), spatial grid resolutions (e.g. 0.25° or ~25 km), and update frequencies are undisclosed by the provider and represented as "Undisclosed by provider". Curated coordinates are application-selected reference points and do not represent verified ground stations or whole neighborhoods.
 
 ### 3.2 Data Freshness Engine (`evaluateDataFreshness`)
 Telemetry timestamps are categorized using deterministic thresholds:

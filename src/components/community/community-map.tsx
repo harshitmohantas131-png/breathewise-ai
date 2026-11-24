@@ -13,8 +13,26 @@ interface CommunityMapProps {
   onSelectLocation?: (locationId: string) => void;
 }
 
-function getAqiColor(aqi?: number): string {
+function getAqiColor(aqi?: number, scale?: string): string {
   if (aqi === undefined || aqi === null) return "#6b7280"; // Gray
+  if (scale === "openweather") {
+    // OpenWeather ordinal 1-5 qualitative index (never treat as 0-500)
+    switch (aqi) {
+      case 1:
+        return "#10b981"; // Good (Green)
+      case 2:
+        return "#84cc16"; // Fair (Lime)
+      case 3:
+        return "#eab308"; // Moderate (Yellow)
+      case 4:
+        return "#f97316"; // Poor (Orange)
+      case 5:
+        return "#ef4444"; // Very Poor (Red)
+      default:
+        return "#6b7280";
+    }
+  }
+  // Standard 0-500 continuous scale (CPCB NAQI or US EPA AQI)
   if (aqi <= 50) return "#10b981"; // Green (Good)
   if (aqi <= 100) return "#84cc16"; // Lime (Satisfactory)
   if (aqi <= 200) return "#eab308"; // Yellow (Moderate)
@@ -63,19 +81,20 @@ export function CommunityMap({
     observations.forEach((obs) => {
       const { location, reading, status } = obs;
       const aqi = reading?.aqi;
-      const color = getAqiColor(aqi);
+      const color = getAqiColor(aqi, reading?.scale);
       const isPhysical = location.classification === "physical_station";
       const isSelected = selectedLocationId === obs.locationId;
 
       // Custom DivIcon: Circle for modelled coordinate, Diamond/Square for physical station
       const shapeClass = isPhysical ? "rounded-sm rotate-45" : "rounded-full";
+      const markerText = reading?.scale === "openweather" && aqi !== undefined ? `${aqi}` : (aqi !== undefined ? `${aqi}` : "—");
       const iconHtml = `
         <div class="relative flex items-center justify-center cursor-pointer transition-transform hover:scale-110" style="width: 32px; height: 32px;">
           <div class="${shapeClass} shadow-md flex items-center justify-center border-2 ${
             isSelected ? "border-black scale-125 ring-2 ring-white" : "border-white"
           }" style="width: 26px; height: 26px; background-color: ${color};">
             <span class="text-[10px] font-black text-white ${isPhysical ? "-rotate-45" : ""}">
-              ${aqi !== undefined ? aqi : "—"}
+              ${markerText}
             </span>
           </div>
         </div>
@@ -96,10 +115,14 @@ export function CommunityMap({
 
       const classificationLabel = isPhysical
         ? "Physical CAAQMS Ground Station"
-        : "Modelled Gridded Reanalysis (CAMS 0.25°)";
+        : "Modelled Coordinate Estimate (Provider-reported model)";
+
+      const aqiTitle = reading?.scale === "openweather"
+        ? `OpenWeather Index: ${reading.aqi} / 5 (${reading.category})`
+        : `${reading?.scale?.toUpperCase()} AQI ${reading?.aqi} (${reading?.category})`;
 
       const popupContent = `
-        <div style="font-family: inherit; font-size: 12px; line-height: 1.4; max-width: 220px; padding: 4px;">
+        <div style="font-family: inherit; font-size: 12px; line-height: 1.4; max-width: 230px; padding: 4px;">
           <div style="font-weight: 700; font-size: 13px; color: #111827; margin-bottom: 2px;">
             ${location.name}
           </div>
@@ -115,8 +138,8 @@ export function CommunityMap({
             status === "available" && reading
               ? `
               <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; padding: 6px; margin-bottom: 6px;">
-                <div style="font-weight: 800; font-size: 14px; color: ${color};">
-                  AQI ${reading.aqi} (${reading.category})
+                <div style="font-weight: 800; font-size: 13.5px; color: ${color};">
+                  ${aqiTitle}
                 </div>
                 <div style="font-size: 10.5px; color: #4b5563; margin-top: 3px;">
                   PM2.5: <strong>${reading.pollutants.pm25} µg/m³</strong> | PM10: <strong>${reading.pollutants.pm10} µg/m³</strong>
@@ -172,11 +195,11 @@ export function CommunityMap({
             <span className="font-semibold text-charcoal-800">Station Types:</span>
             <div className="flex items-center gap-1.5">
               <span className="inline-block w-3.5 h-3.5 rounded-full bg-forest-800 border border-white shadow-xs" />
-              <span className="text-charcoal-600 text-[11px]">Modelled Point (CAMS 0.25° Grid)</span>
+              <span className="text-charcoal-600 text-[11px]">Modelled Reference Point (Coordinate Estimate)</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className="inline-block w-3.5 h-3.5 rounded-xs rotate-45 bg-amber-600 border border-white shadow-xs" />
-              <span className="text-charcoal-600 text-[11px]">Physical CAAQMS Station</span>
+              <span className="text-charcoal-600 text-[11px]">Physical Ground Station</span>
             </div>
           </div>
 
