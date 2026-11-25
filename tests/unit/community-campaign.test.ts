@@ -123,7 +123,18 @@ describe("Community Campaign Planner & Environmental Impact Engine", () => {
       expect(mixedImpact.accountingBoundary).toContain("Mixed Boundary");
       expect(mixedImpact.accountingBoundary).toContain("Separated Scope 1/2");
       expect(mixedImpact.accountingBoundary).toContain("Scope 3");
+      expect(mixedImpact.potentialOperationalCO2Kg).toBe(1.86);
+      expect(mixedImpact.potentialLifecycleCO2eKg).toBe(2.38);
       expect(mixedImpact.potentialAvoidedKgCO2e).toBeCloseTo(1.86 + 2.38, 2);
+    });
+
+    it("treats community composting as qualitative stewardship without fabricating numerical carbon savings", () => {
+      const compostImpact = calculateCampaignImpact(["comm_community_composting"]);
+      expect(compostImpact.potentialAvoidedKgCO2e).toBeNull();
+      expect(compostImpact.potentialOperationalCO2Kg).toBeNull();
+      expect(compostImpact.potentialLifecycleCO2eKg).toBeNull();
+      expect(compostImpact.accountingBoundary).toContain("Qualitative");
+      expect(compostImpact.calculationAssumptions.some((a) => a.includes("not fabricated"))).toBe(true);
     });
 
     it("returns null potentialAvoidedKgCO2e and qualitative boundary when actions have no quantified factors", () => {
@@ -180,6 +191,54 @@ describe("Community Campaign Planner & Environmental Impact Engine", () => {
 
       const notFound = campaignStore.updateStatus("non-existent-id", "completed");
       expect(notFound).toBeNull();
+    });
+
+    it("enforces strict lifecycle transitions and rejects invalid state changes", () => {
+      const camp = campaignStore.create({
+        title: "Lifecycle Transition Test",
+        objective: "Verify valid status progression.",
+        targetParticipantGroup: "rwa",
+        selectedActionIds: ["comm_idle_reduction"],
+        startDate: "2026-11-20",
+        endDate: "2026-12-20",
+      });
+
+      // 1. Initial state is planned
+      expect(camp.status).toBe("planned");
+
+      // 2. planned -> ongoing is valid
+      const toOngoing = campaignStore.updateStatus(camp.id, "ongoing");
+      expect(toOngoing).not.toBeNull();
+      expect(toOngoing?.status).toBe("ongoing");
+
+      // 3. ongoing -> completed is valid
+      const toCompleted = campaignStore.updateStatus(camp.id, "completed");
+      expect(toCompleted).not.toBeNull();
+      expect(toCompleted?.status).toBe("completed");
+
+      // 4. completed -> planned is INVALID (terminal state)
+      const invalidReopen = campaignStore.updateStatus(camp.id, "planned");
+      expect(invalidReopen).toBeNull();
+      expect(campaignStore.getById(camp.id)?.status).toBe("completed");
+
+      // 5. completed -> ongoing is INVALID (terminal state)
+      const invalidResume = campaignStore.updateStatus(camp.id, "ongoing");
+      expect(invalidResume).toBeNull();
+      expect(campaignStore.getById(camp.id)?.status).toBe("completed");
+    });
+
+    it("attaches in-memory persistence disclosure to all campaigns", () => {
+      const camp = campaignStore.create({
+        title: "Persistence Disclosure Test",
+        objective: "Verify in-memory disclosure.",
+        targetParticipantGroup: "rwa",
+        selectedActionIds: ["comm_idle_reduction"],
+        startDate: "2026-11-20",
+        endDate: "2026-12-20",
+      });
+
+      expect(camp.persistenceDisclosure).toBeDefined();
+      expect(camp.persistenceDisclosure).toContain("In-Memory Temporary Store");
     });
 
     it("deletes a campaign successfully", () => {

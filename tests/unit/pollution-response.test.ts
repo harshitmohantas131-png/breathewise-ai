@@ -356,6 +356,47 @@ describe("Pollution Response Classification Engine", () => {
     it("always includes the statutory non-replacement disclaimer", () => {
       const result = classifyPollutionResponse(null);
       expect(result.statutoryDisclaimer).toContain("not a substitute for statutory notifications");
+      expect(result.statutoryDisclaimer).toContain("application-defined guidance classifications");
+      expect(result.statutoryDisclaimer).toContain("does not issue statutory emergency declarations");
+    });
+
+    it("clearly separates measured pollution severity from precautionary guidance", () => {
+      const reading: AirQualityReading = {
+        scale: "cpcb",
+        aqi: 75,
+        category: "moderate",
+        dominantPollutant: "pm25",
+        location: { latitude: 28.6, longitude: 77.2, city: "Delhi", country: "India" },
+        timestamp: nowIso,
+        provider: "OpenWeather Air Pollution API",
+        healthRecommendations: {
+          generalPopulation: "Moderate",
+          sensitiveGroups: "Minor discomfort",
+          outdoorActivities: "safe",
+          maskRecommended: false,
+          airPurifierRecommended: false,
+        },
+        pollutants: { ...standardPollutants, pm25: 28 },
+        metadata: standardMetadata,
+      };
+
+      // 1. Fresh observation (15m old): measured telemetry
+      const freshResult = classifyPollutionResponse(createSampleObservation(reading, 15, "fresh"));
+      expect(freshResult.isPrecautionaryGuidance).toBe(false);
+      expect(freshResult.guidanceReason).toBe("measured_telemetry");
+      expect(freshResult.operationalTierDefinition).toContain("Application-defined Tier 1");
+
+      // 2. Stale observation (75m old): precautionary guidance due to staleness
+      const staleResult = classifyPollutionResponse(createSampleObservation(reading, 75, "stale"));
+      expect(staleResult.isPrecautionaryGuidance).toBe(true);
+      expect(staleResult.guidanceReason).toBe("stale_telemetry_precaution");
+      expect(staleResult.recommendedCommunityPriorities[0]).toContain("Precaution");
+
+      // 3. Unavailable observation: precautionary guidance due to missing data
+      const missingResult = classifyPollutionResponse(null);
+      expect(missingResult.isPrecautionaryGuidance).toBe(true);
+      expect(missingResult.guidanceReason).toBe("missing_telemetry_precaution");
+      expect(missingResult.operationalTierDefinition).toContain("Precautionary Tier");
     });
   });
 });

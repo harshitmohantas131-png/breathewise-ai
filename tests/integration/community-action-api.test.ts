@@ -229,13 +229,13 @@ describe("Community Action & Campaign API Integration", () => {
 
     it("PATCH updates campaign status successfully", async () => {
       const campaigns = campaignStore.getAll();
-      const targetId = campaigns[0].id;
+      const ongoingCamp = campaigns.find((c) => c.status === "ongoing") || campaigns[0];
 
       const req = new NextRequest("http://localhost:3000/api/community/campaigns", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: targetId,
+          id: ongoingCamp.id,
           status: "completed",
           notes: "Drive completed successfully.",
         }),
@@ -248,6 +248,52 @@ describe("Community Action & Campaign API Integration", () => {
       expect(data.success).toBe(true);
       expect(data.campaign.status).toBe("completed");
       expect(data.campaign.notes).toBe("Drive completed successfully.");
+      expect(data.persistenceDisclosure).toContain("In-Memory Temporary Store");
+    });
+
+    it("PATCH rejects invalid lifecycle transitions with 400 INVALID_STATUS_TRANSITION", async () => {
+      // Find or create a completed campaign
+      const campaigns = campaignStore.getAll();
+      const completedCamp = campaigns.find((c) => c.status === "completed") || campaigns[2];
+      expect(completedCamp.status).toBe("completed");
+
+      const req = new NextRequest("http://localhost:3000/api/community/campaigns", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: completedCamp.id,
+          status: "planned", // Invalid transition: completed cannot be reopened to planned
+        }),
+      });
+
+      const res = await handleCampaignsPatch(req);
+      expect(res.status).toBe(400);
+
+      const data = await res.json();
+      expect(data.code).toBe("INVALID_STATUS_TRANSITION");
+      expect(data.error).toContain("Terminal states");
+    });
+
+    it("PATCH enforces 32 KB payload limit and returns 413", async () => {
+      const oversizedPayload = {
+        id: "camp-test",
+        status: "ongoing",
+        notes: "x".repeat(33 * 1024),
+      };
+
+      const req = new NextRequest("http://localhost:3000/api/community/campaigns", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(JSON.stringify(oversizedPayload)).toString(),
+        },
+        body: JSON.stringify(oversizedPayload),
+      });
+
+      const res = await handleCampaignsPatch(req);
+      expect(res.status).toBe(413);
+      const data = await res.json();
+      expect(data.code).toBe("PAYLOAD_TOO_LARGE");
     });
 
     it("PATCH returns 404 for unknown campaign ID", async () => {

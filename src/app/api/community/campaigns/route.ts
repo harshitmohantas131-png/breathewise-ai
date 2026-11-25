@@ -7,7 +7,10 @@ import {
   CreateCampaignRequestSchema,
   UpdateCampaignStatusSchema,
 } from "@/lib/validation/community-action-schema";
-import { campaignStore } from "@/lib/community/campaign-manager";
+import {
+  campaignStore,
+  IN_MEMORY_PERSISTENCE_DISCLOSURE,
+} from "@/lib/community/campaign-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +55,7 @@ export async function GET(request: NextRequest) {
         success: true,
         campaigns,
         total: campaigns.length,
+        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {
@@ -165,6 +169,7 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         campaign: created,
+        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {
@@ -193,6 +198,41 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const contentLength = request.headers.get("content-length");
+    if (contentLength && parseInt(contentLength, 10) > MAX_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        {
+          error: "Request payload too large. Maximum permitted size is 32 KB.",
+          code: "PAYLOAD_TOO_LARGE",
+        },
+        { status: 413 }
+      );
+    }
+
+    let rawBody: string;
+    try {
+      rawBody = await request.text();
+    } catch {
+      return NextResponse.json(
+        {
+          error: "Failed to read request body stream.",
+          code: "STREAM_READ_ERROR",
+        },
+        { status: 400 }
+      );
+    }
+
+    const actualByteLength = Buffer.byteLength(rawBody, "utf8");
+    if (actualByteLength > MAX_PAYLOAD_BYTES) {
+      return NextResponse.json(
+        {
+          error: "Request payload too large. Maximum permitted size is 32 KB.",
+          code: "PAYLOAD_TOO_LARGE",
+        },
+        { status: 413 }
+      );
+    }
+
     const clientIp = extractClientIp(request.headers);
     const rateResult = campaignRateLimiter.check(clientIp);
     if (!rateResult.allowed) {
@@ -214,7 +254,7 @@ export async function PATCH(request: NextRequest) {
 
     let jsonBody: unknown;
     try {
-      jsonBody = await request.json();
+      jsonBody = JSON.parse(rawBody);
     } catch {
       return NextResponse.json(
         {
@@ -237,13 +277,8 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = campaignStore.updateStatus(
-      parsed.data.id,
-      parsed.data.status,
-      parsed.data.notes
-    );
-
-    if (!updated) {
+    const existing = campaignStore.getById(parsed.data.id);
+    if (!existing) {
       return NextResponse.json(
         {
           error: `Campaign with ID '${parsed.data.id}' not found.`,
@@ -253,10 +288,40 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
+    if (
+      existing.status !== parsed.data.status &&
+      !campaignStore.isValidTransition(existing.status, parsed.data.status)
+    ) {
+      return NextResponse.json(
+        {
+          error: `Cannot transition campaign from '${existing.status}' to '${parsed.data.status}'. Terminal states ('completed', 'cancelled') cannot be reopened.`,
+          code: "INVALID_STATUS_TRANSITION",
+        },
+        { status: 400 }
+      );
+    }
+
+    const updated = campaignStore.updateStatus(
+      parsed.data.id,
+      parsed.data.status,
+      parsed.data.notes
+    );
+
+    if (!updated) {
+      return NextResponse.json(
+        {
+          error: `Failed to update campaign status.`,
+          code: "STATUS_UPDATE_FAILED",
+        },
+        { status: 400 }
+      );
+    }
+
     return NextResponse.json(
       {
         success: true,
         campaign: updated,
+        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {

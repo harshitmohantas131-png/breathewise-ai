@@ -256,7 +256,7 @@ export function CommunityActionShell() {
                   )}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
                       className={cn(
                         "text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full",
@@ -271,6 +271,11 @@ export function CommunityActionShell() {
                     >
                       {responseClassification.responseTier.replace("_", " ")}
                     </span>
+                    {responseClassification.isPrecautionaryGuidance && (
+                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                        Precautionary Guidance ({responseClassification.guidanceReason === "stale_telemetry_precaution" ? "Stale Telemetry" : "Missing Telemetry"})
+                      </span>
+                    )}
                     <span className="text-[11px] text-muted-foreground">
                       Confidence:{" "}
                       <strong className="text-charcoal-800 capitalize">
@@ -281,6 +286,9 @@ export function CommunityActionShell() {
                   <h2 className="text-base sm:text-lg font-bold text-charcoal-900 mt-1">
                     {responseClassification.headline}
                   </h2>
+                  <p className="text-xs text-forest-900 font-medium mt-0.5">
+                    {responseClassification.operationalTierDefinition}
+                  </p>
                   <p className="text-xs text-charcoal-600 mt-0.5">
                     {responseClassification.indicativeNotice}
                   </p>
@@ -832,6 +840,17 @@ export function CommunityActionShell() {
             </button>
           </div>
 
+          {/* In-Memory Persistence & Non-Verification Disclosure */}
+          <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+            <div className="space-y-0.5 leading-relaxed">
+              <strong className="font-bold text-amber-950">In-Memory Planning Workspace Notice:</strong>
+              <p className="text-[11px] text-amber-800">
+                Campaigns in this planning workspace are stored temporarily in server memory for coordination exercises and potential impact estimation. They do not persist across server restarts or multi-instance deployments, and do not constitute certified carbon credits or official regulatory tracking.
+              </p>
+            </div>
+          </div>
+
           {/* Create Campaign Form */}
           {isCreatingCampaign && (
             <form
@@ -1051,18 +1070,39 @@ export function CommunityActionShell() {
                     <span className="text-muted-foreground font-medium">Status:</span>
                     <select
                       value={camp.status}
+                      disabled={camp.status === "completed" || camp.status === "cancelled"}
                       onChange={(e) =>
                         updateCampaignStatus(
                           camp.id,
                           e.target.value as CampaignStatus
                         )
                       }
-                      className="text-xs bg-offwhite-surface border border-border rounded-lg px-2.5 py-1 text-charcoal-800 font-semibold cursor-pointer"
+                      className={cn(
+                        "text-xs bg-offwhite-surface border border-border rounded-lg px-2.5 py-1 text-charcoal-800 font-semibold cursor-pointer",
+                        (camp.status === "completed" || camp.status === "cancelled") &&
+                          "opacity-70 cursor-not-allowed"
+                      )}
                     >
-                      <option value="planned">Planned</option>
-                      <option value="ongoing">Ongoing</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
+                      {camp.status === "planned" && (
+                        <>
+                          <option value="planned">Planned</option>
+                          <option value="ongoing">Ongoing</option>
+                          <option value="cancelled">Cancelled</option>
+                        </>
+                      )}
+                      {camp.status === "ongoing" && (
+                        <>
+                          <option value="ongoing">Ongoing</option>
+                          <option value="completed">Completed</option>
+                          <option value="cancelled">Cancelled</option>
+                        </>
+                      )}
+                      {camp.status === "completed" && (
+                        <option value="completed">Completed (Final)</option>
+                      )}
+                      {camp.status === "cancelled" && (
+                        <option value="cancelled">Cancelled (Final)</option>
+                      )}
                     </select>
                   </div>
                 </div>
@@ -1092,7 +1132,7 @@ export function CommunityActionShell() {
 
                   {/* Impact Estimate Card */}
                   {camp.estimatedImpact && (
-                    <div className="p-3 rounded-xl bg-forest-50/40 border border-forest-200 space-y-1">
+                    <div className="p-3 rounded-xl bg-forest-50/40 border border-forest-200 space-y-1.5">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-forest-950 text-[11px] flex items-center gap-1">
                           <Leaf className="h-3 w-3 text-forest-700" />
@@ -1104,11 +1144,36 @@ export function CommunityActionShell() {
                           </span>
                         )}
                       </div>
-                      <div className="text-[10px] text-forest-900/90 leading-tight">
+
+                      {/* Scope 1/2 vs Scope 3 Breakdown */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[10.5px] pt-1">
+                        {camp.estimatedImpact.potentialOperationalCO2Kg !== null && (
+                          <div className="bg-white/80 p-1.5 rounded border border-forest-100">
+                            <span className="text-muted-foreground block text-[9.5px]">
+                              Scope 1/2 Operational Direct CO2:
+                            </span>
+                            <strong className="text-forest-950 font-bold">
+                              ~{camp.estimatedImpact.potentialOperationalCO2Kg} kg CO2
+                            </strong>
+                          </div>
+                        )}
+                        {camp.estimatedImpact.potentialLifecycleCO2eKg !== null && (
+                          <div className="bg-white/80 p-1.5 rounded border border-forest-100">
+                            <span className="text-muted-foreground block text-[9.5px]">
+                              Scope 3 Lifecycle Packaging CO2e:
+                            </span>
+                            <strong className="text-forest-950 font-bold">
+                              ~{camp.estimatedImpact.potentialLifecycleCO2eKg} kg CO2e
+                            </strong>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-[10px] text-forest-900/90 leading-tight pt-0.5">
                         <strong>Boundary:</strong> {camp.estimatedImpact.accountingBoundary}
                       </div>
                       <p className="text-[9.5px] text-muted-foreground italic pt-0.5">
-                        * Non-Verification Notice: Figures represent modeled potential avoidance per standard implementation unit. Campaign participation does NOT constitute independently verified physical emission reductions.
+                        * Non-Verification Notice: Figures represent modeled potential avoidance per standard implementation unit based on verified institutional factors (CEA v22.0, ARAI 2022, BEE, US EPA WARM v15). Campaign participation does NOT constitute certified carbon credits or independently verified physical emission reductions.
                       </p>
                     </div>
                   )}

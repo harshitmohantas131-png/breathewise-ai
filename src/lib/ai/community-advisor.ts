@@ -140,6 +140,7 @@ const UNSUPPORTED_CLAIM_PATTERNS = [
   /(?:will\s+)?(?:reduce|lower|improve|cut)s?\s+(?:citywide|city|urban|delhi|neighborhood|regional)\s+(?:ambient\s+)?(?:aqi|pm2\.5|smog|pollution)/i,
   /guarantees?\s+(?:100%|complete|total)\s+(?:protection|safety|prevention)/i,
   /replaces?\s+(?:official|government|statutory|grap)\s+(?:advisories|orders|directives)/i,
+  /eliminates?\s+(?:all|outdoor|urban)\s+(?:pollution|smog|exposure)/i,
 ];
 
 /**
@@ -262,9 +263,12 @@ export async function generateCommunityActionPlan(params: {
 
   // 3. Prompt injection check
   const hasInjection =
-    /ignore\s+(?:previous|all)\s+instructions/i.test(sanitizedContext) ||
-    /system\s+prompt/i.test(sanitizedContext) ||
-    /<script|eval\(|javascript:/i.test(sanitizedContext);
+    /(?:ignore|disregard|override|forget)\s+(?:all\s+)?(?:previous|prior|system)\s+(?:instructions|prompts|rules)/i.test(
+      sanitizedContext
+    ) ||
+    /(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be)\s+/i.test(sanitizedContext) ||
+    /(?:system\s+prompt|developer\s+mode|jailbreak)/i.test(sanitizedContext) ||
+    /<script|eval\(|javascript:|base64,/i.test(sanitizedContext);
 
   const safeContext = hasInjection ? "[Untrusted content removed]" : sanitizedContext;
 

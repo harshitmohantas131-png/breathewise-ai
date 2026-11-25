@@ -1,5 +1,6 @@
 import { CommunityObservation } from "@/types/community";
 import {
+  GuidanceReason,
   PollutionResponseClassification,
   ResponseTier,
   TelemetryConfidence,
@@ -7,7 +8,20 @@ import {
 import { AQIScale } from "@/types/aqi";
 
 const STATUTORY_RESPONSE_DISCLAIMER =
-  "Official Notice: This deterministic pollution-response classification provides public guidance and community coordination support. It is not a substitute for statutory notifications under the Graded Response Action Plan (GRAP), local municipal emergency directives, or medical advice.";
+  "Official Notice: Operational response tiers (baseline, preventive advisory, active curtailment, emergency response) are application-defined guidance classifications designed to prioritize community actions; they are not a substitute for statutory notifications under the Graded Response Action Plan (GRAP), municipal emergency directives, or medical advice. BreatheWiseAI does not issue statutory emergency declarations, regulatory stages, or medical diagnoses. Official government notifications, municipal orders, and statutory directives take absolute precedence over this guidance. No health guarantees are provided.";
+
+const TIER_DEFINITIONS: Record<ResponseTier, string> = {
+  baseline:
+    "Application-defined Tier 1: Clean Air Maintenance & Sustainable Stewardship (routine environmental habits and long-term decarbonization).",
+  preventive_advisory:
+    "Application-defined Tier 2: Preventive Advisory (moderate air quality precautions and voluntary emission reductions).",
+  active_curtailment:
+    "Application-defined Tier 3: Active Curtailment (high exposure warning, sensitive group protection, and source reductions).",
+  emergency_response:
+    "Application-defined Tier 4: Emergency Response (severe smog exposure avoidance, clean-air safe havens, and acute emission curbs).",
+  unknown:
+    "Application-defined Precautionary Tier: Telemetry unavailable; guidance is advisory only.",
+};
 
 /**
  * Classifies pollution severity and derives community operational response tiers
@@ -24,6 +38,9 @@ export function classifyPollutionResponse(
   ) {
     return {
       responseTier: "unknown",
+      operationalTierDefinition: TIER_DEFINITIONS.unknown,
+      isPrecautionaryGuidance: true,
+      guidanceReason: "missing_telemetry_precaution",
       scale: "openweather",
       aqiValue: null,
       category: "Unavailable",
@@ -33,10 +50,10 @@ export function classifyPollutionResponse(
       confidence: "none",
       isOfficialRegulatoryReading: false,
       indicativeNotice:
-        "Telemetry Unavailable: Upstream monitoring observations are currently unavailable for this coordinate. No confident response classification can be evaluated without valid environmental telemetry.",
-      headline: "Environmental Telemetry Unavailable",
+        "Telemetry Unavailable: Upstream monitoring observations are currently unavailable for this coordinate. Guidance represents precautionary baseline advice rather than verified ambient telemetry.",
+      headline: "Environmental Telemetry Unavailable (Precautionary Guidance)",
       recommendedCommunityPriorities: [
-        "Check back when upstream monitoring telemetry becomes available.",
+        "Precautionary Step: Check back when upstream monitoring telemetry becomes available.",
         "Observe visible local conditions and follow standard municipal advisories.",
         "Maintain routine indoor ventilation safety and combustion precautions.",
       ],
@@ -57,16 +74,22 @@ export function classifyPollutionResponse(
   const isPhysical = observation.location.classification === "physical_station";
   const isOfficial24Hr = Boolean(reading.metadata?.isOfficial24HrCPCBNAQIAvailable);
 
-  // 2. Telemetry Confidence Evaluation
+  // 2. Telemetry Confidence Evaluation & Precautionary Separation
   let confidence: TelemetryConfidence = "high";
   let freshnessWarning = "";
+  const isOutdated = observation.freshnessStatus === "outdated" || observation.freshnessAgeMinutes > 180;
+  const isStale = observation.freshnessStatus === "stale" || observation.freshnessAgeMinutes > 60;
+  const isPrecautionaryGuidance = isOutdated || isStale;
+  const guidanceReason: GuidanceReason = isPrecautionaryGuidance
+    ? "stale_telemetry_precaution"
+    : "measured_telemetry";
 
-  if (observation.freshnessStatus === "outdated" || observation.freshnessAgeMinutes > 180) {
+  if (isOutdated) {
     confidence = "low";
-    freshnessWarning = `Telemetry is outdated (${observation.freshnessAgeMinutes} minutes old; >3 hours). Atmospheric boundary layers and particulate concentrations change rapidly under winter inversion dynamics.`;
-  } else if (observation.freshnessStatus === "stale" || observation.freshnessAgeMinutes > 60) {
+    freshnessWarning = `Telemetry is outdated (${observation.freshnessAgeMinutes} minutes old; >3 hours). Particulate concentrations change rapidly under winter inversion dynamics. Guidance is precautionary.`;
+  } else if (isStale) {
     confidence = "medium";
-    freshnessWarning = `Telemetry is stale (${observation.freshnessAgeMinutes} minutes old). Conditions may have evolved since this reading was recorded.`;
+    freshnessWarning = `Telemetry is stale (${observation.freshnessAgeMinutes} minutes old). Ambient conditions may have evolved since this reading was recorded. Guidance is precautionary.`;
   }
 
   // 3. Official vs Indicative Distinction Notice
@@ -133,8 +156,9 @@ export function classifyPollutionResponse(
 
   switch (responseTier) {
     case "emergency_response":
-      headline = "Tier 4 Emergency Response: Severe Smog Curtailment & Protection";
+      headline = "Application Operational Tier 4 Emergency Response: Severe Smog Curtailment & Protection";
       priorities.push(
+        "Statutory Precedence: Check official CAQM/CPCB/DPCC orders for enforceable legal restrictions; app guidance does not replace statutory orders.",
         "Alert vulnerable community members (elderly, children, respiratory patients) to remain indoors.",
         "Activate community clean-air rooms with True-HEPA air filtration.",
         "Halt all non-essential diesel generator operation and open sweeping.",
@@ -150,7 +174,7 @@ export function classifyPollutionResponse(
       break;
 
     case "active_curtailment":
-      headline = "Tier 3 Active Curtailment: High Exposure Warning & Action";
+      headline = "Application Operational Tier 3 Active Curtailment: High Exposure Warning & Action";
       priorities.push(
         "Encourage metro/bus transit and carpooling to curb peak traffic accumulation.",
         "Time natural indoor ventilation strictly during midday solar dispersion windows (12:00–15:00 IST).",
@@ -166,7 +190,7 @@ export function classifyPollutionResponse(
       break;
 
     case "preventive_advisory":
-      headline = "Tier 2 Preventive Advisory: Moderate Air Quality Precautions";
+      headline = "Application Operational Tier 2 Preventive Advisory: Moderate Air Quality Precautions";
       priorities.push(
         "Maintain routine energy conservation (set AC thermostats to 24°C–26°C with fan circulation).",
         "Promote active micro-mobility (walking/cycling) for short neighborhood errands under 2 km.",
@@ -183,7 +207,7 @@ export function classifyPollutionResponse(
 
     case "baseline":
     default:
-      headline = "Tier 1 Baseline: Clean Air Maintenance & Sustainable Stewardship";
+      headline = "Application Operational Tier 1 Baseline: Clean Air Maintenance & Sustainable Stewardship";
       priorities.push(
         "Take advantage of clean outdoor conditions for outdoor physical recreation.",
         "Continue durable sustainable habits (waste segregation, reusable essentials, BLDC fan upgrades).",
@@ -200,11 +224,14 @@ export function classifyPollutionResponse(
   }
 
   if (freshnessWarning) {
-    priorities.unshift(`Data Freshness Advisory: ${freshnessWarning}`);
+    priorities.unshift(`Data Freshness Precaution: ${freshnessWarning}`);
   }
 
   return {
     responseTier,
+    operationalTierDefinition: TIER_DEFINITIONS[responseTier],
+    isPrecautionaryGuidance,
+    guidanceReason,
     scale,
     aqiValue: rawAqi,
     category: rawCategory,

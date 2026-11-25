@@ -48,8 +48,17 @@ export const CampaignStatusSchema = z.enum([
   "cancelled",
 ]);
 
+export const GuidanceReasonSchema = z.enum([
+  "measured_telemetry",
+  "stale_telemetry_precaution",
+  "missing_telemetry_precaution",
+]);
+
 export const PollutionResponseClassificationSchema = z.object({
   responseTier: ResponseTierSchema,
+  operationalTierDefinition: z.string(),
+  isPrecautionaryGuidance: z.boolean(),
+  guidanceReason: GuidanceReasonSchema,
   scale: z.enum(["cpcb", "us-epa", "openweather"]),
   aqiValue: z.number().nullable(),
   category: z.string(),

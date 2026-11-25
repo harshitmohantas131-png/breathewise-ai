@@ -37,7 +37,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Lowers commuter exposure to roadway micro-environment exhaust plumes and reduces localized neighborhood congestion idling.",
     supportingEvidence:
-      "DMRC & TERI CarbonLite Metro Travel Study (2023) and ARAI-TERI MIDC driving cycle emission factors.",
+      "DMRC & TERI CarbonLite Metro Travel Study (2023) and ARAI-TERI MIDC driving cycle emission factors (BS-VI petrol car: 0.142 kg CO2/km; metro: 0.018 kg CO2/p-km). Sources: https://www.delhimetrorail.com/carbonlite-metro-travel ; https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234",
     importantLimitations: [
       "Requires geographic proximity to metro corridors or scheduled feeder connectivity.",
       "Does not alter background regional industrial or transboundary agricultural emissions.",
@@ -118,7 +118,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Drastically cuts ground-level PM2.5, benzene, and NO2 concentration hot-spots in sensitive children pick-up zones.",
     supportingEvidence:
-      "US EPA Clean School Bus Idling Guidance & CPCB School Micro-environment Assessments.",
+      "US EPA Clean School Bus Program Idling Guidance (EPA-420-F-22-001; https://www.epa.gov/cleanschoolbus) & ARAI passenger car fuel consumption benchmarks (0.6–1.0 L/hr idling; 2.31 kg CO2/L petrol).",
     importantLimitations: [
       "Requires voluntary compliance and active security enforcement.",
       "Does not eliminate vehicle transit emissions.",
@@ -144,7 +144,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Reduces commuter exposure during the morning surface cooling inversion (07:00–10:00 IST) when particulate matter concentrates at breathing height.",
     supportingEvidence:
-      "Commission for Air Quality Management (CAQM) GRAP Stage III/IV Guidelines for NCR.",
+      "Commission for Air Quality Management in NCR and Adjoining Areas (CAQM), Graded Response Action Plan (GRAP) Stage III/IV Orders (2023–2024); ARAI 2022 passenger vehicle factor (0.142 kg CO2/km). Commute boundary only; residential electricity shifts excluded.",
     importantLimitations: [
       "Applicable primarily to service and knowledge sectors; unviable for manufacturing and field operations.",
       "Shifts heating/cooling electricity to residential sockets.",
@@ -174,7 +174,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Reduces regional fossil fuel power generation dispatch and local electrical transformer thermal strain.",
     supportingEvidence:
-      "Central Electricity Authority (CEA) CO2 Baseline Database v22.0 (FY 2025–26) & Bureau of Energy Efficiency (BEE) DSM Guidelines.",
+      "Central Electricity Authority (CEA) CO2 Baseline Database for the Indian Power Sector, User Guide Version 22.0 (November 2024), Table 1 (FY 2025–26 Weighted Average 0.675 tCO2/MWh net generation at busbars, excluding T&D losses). Source: https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234 ; BEE DSM Guidelines.",
     importantLimitations: [
       "Generation-weighted factor excludes T&D delivery losses.",
       "Does not directly clear ambient particulate matter over the neighborhood.",
@@ -200,7 +200,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Lowers household utility burden and reduces upstream thermal generation load.",
     supportingEvidence:
-      "Bureau of Energy Efficiency (BEE) Standards & Labeling Programme.",
+      "Bureau of Energy Efficiency (BEE), Ministry of Power, Standards & Labeling Programme for Ceiling Fans (5-star BLDC 28W vs conventional 75W baseline; Schedule 8); CEA Version 22.0 grid factor (0.675 kg CO2/kWh).",
     importantLimitations: [
       "Requires capital expenditure for appliance replacement.",
       "Embodied manufacturing emissions must be amortized over product lifetime.",
@@ -226,7 +226,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Optimizes indoor thermal comfort while curtailing peak neighborhood grid draw.",
     supportingEvidence:
-      "Bureau of Energy Efficiency (BEE) Thermal Comfort & Air Conditioner Guidelines.",
+      "Bureau of Energy Efficiency (BEE), Ministry of Power, Thermal Comfort & Air Conditioner Energy Conservation Guidelines (24°C default standard, ~6% electricity reduction per 1°C increase); CEA Version 22.0 grid factor.",
     importantLimitations: [
       "Actual savings depend on room volume, building envelope insulation, and inverter compressor modulation.",
     ],
@@ -251,7 +251,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Directly eliminates acute ground-level toxic exhaust plumes during calm winter stagnation when dispersion is poorest.",
     supportingEvidence:
-      "Commission for Air Quality Management (CAQM) NCR DG Set Regulations & CPCB Gen-Set Standards.",
+      "Commission for Air Quality Management (CAQM) Direction Nos. 71–76 (NCR DG Set emission retrofits with RECD and dual-fuel conversion); CPCB Gen-Set Standards (Environment Protection Act 1986). Qualitative life-safety metric.",
     importantLimitations: [
       "Requires building electrical infrastructure compliance and cooperative RWA management.",
       "Cannot compromise essential life-safety emergency power (lifts, firefighting, emergency lights).",
@@ -281,7 +281,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Diverting mixed waste prevents landfill accumulation, spontaneous landfill fires, and toxic open burning.",
     supportingEvidence:
-      "Ministry of Environment, Forest and Climate Change (MoEFCC) Solid Waste Management Rules 2016.",
+      "US EPA Waste Reduction Model (WARM) Version 15 (2020), Plastics (PET) Source Reduction Factor: -2.38 MTCO2E/ton (-2.38 kg CO2e/kg virgin resin avoided; US geographic boundary; container blow-molding conversion excluded; https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100Y4J3.txt); MoEFCC Solid Waste Management Rules 2016.",
     importantLimitations: [
       "Requires dependable municipal secondary collection and processing infrastructure.",
       "Relies on continuous resident compliance.",
@@ -303,20 +303,21 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     implementationDifficulty: "moderate",
     estimatedDuration: "2-4 weeks pit setup; 45-day compost cycle",
     expectedEnvironmentalBenefit:
-      "Aerobic composting prevents anaerobic landfill decomposition which produces methane (CH4, GWP ~28 over 100 years).",
+      "Aerobic composting prevents anaerobic landfill decomposition which produces methane (CH4, GWP ~28 over 100 years) and eliminates combustible leaf litter.",
     exposureReductionRelevance:
       "Eliminates accumulation of dry autumn/winter fallen leaves, removing the primary catalyst for illicit open sweeping burning.",
     supportingEvidence:
-      "CPCB In-situ Composting Guidelines & Solid Waste Management Rules.",
+      "Ministry of Environment, Forest and Climate Change (MoEFCC), Solid Waste Management Rules 2016 (Schedule II: Standards for Composting); CPCB Guidelines on Environmental Sound Management of Municipal Solid Waste. Quantitative carbon savings omitted (qualitative stewardship only).",
     importantLimitations: [
       "Requires dedicated outdoor space, proper aeration, and moisture management to prevent odor.",
       "Cannot compost non-organic or diseased garden material.",
+      "Numerical greenhouse gas reductions vary widely by local pile moisture and temperature and are not fabricated.",
     ],
     applicablePollutionTiers: ["all", "moderate", "high"],
-    potentialAvoidedKgCO2ePerUnit: 0.52,
-    accountingBoundary: "Scope 1/3 Avoided Landfill Methane & Organic Waste Management",
+    potentialAvoidedKgCO2ePerUnit: null,
+    accountingBoundary: "Qualitative Organic Waste Management & Fire Prevention",
     calculationAssumptions: [
-      "Per 1 kg wet waste diverted to aerobic composting vs anaerobic landfill.",
+      "Qualitative environmental benefit: Aerobic leaf pit composting eliminates combustible dry biomass piles that otherwise trigger open waste burning, and avoids anaerobic landfill methane. Numerical carbon avoidance is not fabricated.",
     ],
   },
   {
@@ -333,7 +334,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Directly halts localized toxic ground-level smoke plumes that seep into adjacent ground-floor and low-rise apartments during calm winter nights.",
     supportingEvidence:
-      "National Green Tribunal (NGT) Directives on Open Biomass Burning & CPCB Air Enforcement Guidelines.",
+      "National Green Tribunal (NGT) Principal Bench Directives in O.A. No. 21/2014 (Vardhaman Kaushik vs. Union of India); CPCB Air Quality Management Division Guidelines on Open Biomass Burning. Qualitative toxic PM2.5 elimination.",
     importantLimitations: [
       "Requires active surveillance and providing safe alternative space heating to night security staff.",
       "Citizen reporting relies on municipal quick-response teams.",
@@ -359,7 +360,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Prevents backyard acid-leaching and incineration of circuit boards in informal urban clusters.",
     supportingEvidence:
-      "E-Waste (Management) Rules 2022 & CPCB Recycler Authorization Registry.",
+      "Ministry of Environment, Forest and Climate Change (MoEFCC), E-Waste (Management) Rules 2022; CPCB Guidelines for Environmentally Sound Management of E-Waste. Qualitative heavy metal prevention.",
     importantLimitations: [
       "Requires partnership with State Pollution Control Board authorized dismantlers/recyclers.",
     ],
@@ -388,7 +389,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Maintains indoor CO2 < 1000 ppm without allowing severe outdoor particulate ingress (PM2.5 > 250 µg/m³) during morning smog peaks.",
     supportingEvidence:
-      "ASHRAE 62.1/62.2 Ventilation Standards & CPCB Diurnal Atmospheric Boundary Layer Dynamics.",
+      "ASHRAE Standard 62.1-2022 (Ventilation for Acceptable Indoor Air Quality); CPCB Diurnal Planetary Boundary Layer height studies in Delhi-NCR. Qualitative indoor dilution metric.",
     importantLimitations: [
       "Must be suspended when outdoor AQI remains Severe throughout midday.",
       "Requires careful balance between thermal comfort and air exchange.",
@@ -414,7 +415,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Protects homemakers and children from acute respiratory exposure to carcinogenic acrolein, polycyclic aromatic hydrocarbons, and fine particulates.",
     supportingEvidence:
-      "WHO Guidelines for Indoor Air Quality: Household Fuel Combustion & Clean Cooking Studies.",
+      "World Health Organization (WHO) Guidelines for Indoor Air Quality: Household Fuel Combustion (2014); CPCB Indoor Air Quality Review. Qualitative particulate exposure reduction.",
     importantLimitations: [
       "Ordinary kitchen exhaust fans remove smoke but do not provide water-heater-style flue venting.",
       "Must distinguish kitchen exhaust ventilation from dedicated gas water-heater flue pipes.",
@@ -440,7 +441,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Provides vulnerable seniors, asthmatic children, and pregnant women an accessible indoor environment with PM2.5 maintained below 25 µg/m³ during severe outdoor smog episodes.",
     supportingEvidence:
-      "AHAM AC-1 CADR Testing Standards, US EPA Purifier Guidelines, and CPCB Safe Haven Protocols.",
+      "ANSI/AHAM AC-1-2020 (Method for Measuring Performance of Portable Household Electric Room Air Cleaners); US EPA Residential Air Cleaners Guide (EPA 402-F-09-002). Qualitative particulate filtration physics (ACH >= 4.8 to 5.0).",
     importantLimitations: [
       "Air purifiers clean recirculated indoor air only; they do not generate oxygen or remove carbon dioxide.",
       "Requires continuous electrical supply and periodic filter replacements.",
@@ -466,7 +467,7 @@ export const COMMUNITY_ACTIONS: CommunityAction[] = [
     exposureReductionRelevance:
       "Prevents fatal carbon monoxide poisoning. CO is odorless, colorless, and undetectable by fuel gas odorants. Certified CO alarms are essential life-safety equipment.",
     supportingEvidence:
-      "Bureau of Indian Standards (BIS) IS 15111, NFPA 54 National Fuel Gas Code, and CPCB Indoor Combustion Safety Guidelines.",
+      "Bureau of Indian Standards (BIS) IS 15111:2002; NFPA 54 National Fuel Gas Code; US Consumer Product Safety Commission (CPSC) Carbon Monoxide Safety Guidelines. Qualitative acute life-safety risk elimination.",
     importantLimitations: [
       "Gas stoves require kitchen ventilation/range hoods, but do not require water-heater flues.",
       "Exhaust fans do not make unvented combustion heaters safe in sealed rooms.",

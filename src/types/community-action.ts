@@ -46,10 +46,21 @@ export type ResponseTier =
 export type TelemetryConfidence = "high" | "medium" | "low" | "none";
 
 /**
+ * Underlying reason driving the guidance: real-time measured telemetry vs precautionary guidance.
+ */
+export type GuidanceReason =
+  | "measured_telemetry"
+  | "stale_telemetry_precaution"
+  | "missing_telemetry_precaution";
+
+/**
  * Deterministic community response classification derived from telemetry.
  */
 export interface PollutionResponseClassification {
   responseTier: ResponseTier;
+  operationalTierDefinition: string;
+  isPrecautionaryGuidance: boolean;
+  guidanceReason: GuidanceReason;
   scale: AQIScale;
   aqiValue: number | null;
   category: string;
@@ -129,9 +140,12 @@ export type CampaignStatus = "planned" | "ongoing" | "completed" | "cancelled";
 
 /**
  * Environmental impact estimation for a community campaign.
+ * Strictly separates Scope 1/2 operational direct combustion CO2 from Scope 3 life-cycle CO2e.
  */
 export interface CampaignImpactEstimate {
-  potentialAvoidedKgCO2e: number | null;
+  potentialAvoidedKgCO2e: number | null; // Indicative sum across boundaries (if any)
+  potentialOperationalCO2Kg: number | null; // Scope 1 tailpipe fuel + Scope 2 grid electricity direct combustion CO2
+  potentialLifecycleCO2eKg: number | null; // Scope 3 cradle-to-grave packaging / waste life-cycle CO2e
   accountingBoundary: string | null;
   calculationAssumptions: string[];
   isIndependentlyVerified: false; // STRICT: Always false; community participation is never independently verified impact!
@@ -153,6 +167,7 @@ export interface CommunityCampaign {
   locationId?: string;
   notes?: string;
   estimatedImpact?: CampaignImpactEstimate;
+  persistenceDisclosure?: string;
   createdAt: string;
   updatedAt: string;
 }

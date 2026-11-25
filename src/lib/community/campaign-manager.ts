@@ -7,6 +7,12 @@ import {
 import { getCommunityActionById } from "./action-library";
 
 /**
+ * Disclosed persistence model for in-memory campaigns.
+ */
+export const IN_MEMORY_PERSISTENCE_DISCLOSURE =
+  "In-Memory Temporary Store: Campaigns are stored in server memory for local coordination and modeling. They do not persist across server restarts, redeployments, or multi-instance deployments, and do not constitute permanent or officially verified community tracking.";
+
+/**
  * Calculates deterministic environmental impact potential for a community campaign.
  *
  * RIGOROUS ACCOUNTING RULES:
@@ -19,7 +25,8 @@ export function calculateCampaignImpact(selectedActionIds: string[]): CampaignIm
   // Deduplicate action IDs to prevent double counting
   const uniqueActionIds = Array.from(new Set(selectedActionIds));
   const assumptions: string[] = [];
-  let totalPotentialKg: number | null = null;
+  let operationalKg: number | null = null;
+  let lifecycleKg: number | null = null;
   const boundariesEncountered = new Set<string>();
 
   uniqueActionIds.forEach((actionId) => {
@@ -27,36 +34,62 @@ export function calculateCampaignImpact(selectedActionIds: string[]): CampaignIm
     if (!action) return;
 
     if (action.potentialAvoidedKgCO2ePerUnit && typeof action.potentialAvoidedKgCO2ePerUnit === "number") {
-      totalPotentialKg = (totalPotentialKg ?? 0) + action.potentialAvoidedKgCO2ePerUnit;
+      const isLifecycle =
+        action.category === "waste_management" ||
+        Boolean(action.accountingBoundary?.toLowerCase().includes("scope 3"));
+
+      if (isLifecycle) {
+        lifecycleKg = (lifecycleKg ?? 0) + action.potentialAvoidedKgCO2ePerUnit;
+      } else {
+        operationalKg = (operationalKg ?? 0) + action.potentialAvoidedKgCO2ePerUnit;
+      }
 
       if (action.accountingBoundary) {
         boundariesEncountered.add(action.accountingBoundary);
       }
+    }
 
-      if (action.calculationAssumptions) {
-        assumptions.push(`${action.title}: ${action.calculationAssumptions.join(" ")}`);
-      }
+    if (action.calculationAssumptions) {
+      assumptions.push(`${action.title}: ${action.calculationAssumptions.join(" ")}`);
     }
   });
 
+  const roundedOperational =
+    operationalKg !== null ? Math.round(operationalKg * 100) / 100 : null;
+  const roundedLifecycle =
+    lifecycleKg !== null ? Math.round(lifecycleKg * 100) / 100 : null;
+
+  let totalPotentialKg: number | null = null;
+  if (roundedOperational !== null || roundedLifecycle !== null) {
+    totalPotentialKg =
+      Math.round(((roundedOperational ?? 0) + (roundedLifecycle ?? 0)) * 100) / 100;
+  }
+
   let accountingBoundary: string | null = null;
-  if (boundariesEncountered.size === 1) {
-    accountingBoundary = Array.from(boundariesEncountered)[0];
-  } else if (boundariesEncountered.size > 1) {
+  if (roundedOperational !== null && roundedLifecycle !== null) {
+    accountingBoundary = `Mixed Boundary (Separated Scope 1/2 Operational Tailpipe/Electricity Direct CO2: ${roundedOperational} kg and Scope 3 Cradle-to-Grave Life-Cycle CO2e: ${roundedLifecycle} kg; Not direct physical equivalents)`;
+  } else if (roundedOperational !== null) {
     accountingBoundary =
-      "Mixed Boundary (Separated Scope 1/2 Operational Tailpipe/Electricity Direct CO2 and Scope 3 Cradle-to-Grave Life-Cycle CO2e)";
+      Array.from(boundariesEncountered)[0] ||
+      "Scope 1/2 Operational Tailpipe & Grid Electricity Direct Combustion CO2";
+  } else if (roundedLifecycle !== null) {
+    accountingBoundary =
+      Array.from(boundariesEncountered)[0] ||
+      "Scope 3 Cradle-to-Grave Life-Cycle LCA CO2e (Packaging Waste Avoidance)";
   } else {
     accountingBoundary = "Qualitative Exposure Reduction & Life-Safety Stewardship";
   }
 
   assumptions.push(
-    "Baseline Factor Standards: CEA Version 22.0 FY 2025–26 (0.675 kg CO2/kWh direct CO2, excludes T&D losses), ARAI/TERI 2022 MIDC tailpipe CO2, DMRC/TERI 2023 Metro traction, and US EPA WARM v15 packaging.",
-    "Non-Verification Notice: Figures represent modeled potential avoidance per standard implementation unit. Campaign participation does NOT constitute independently verified physical emission reductions or ambient AQI improvements."
+    "Baseline Factor Standards: CEA Version 22.0 FY 2025–26 (0.675 kg CO2/kWh direct generation CO2 at busbars, excluding T&D losses), ARAI/TERI 2022 MIDC tailpipe CO2, DMRC/TERI 2023 Metro traction, and US EPA WARM v15 packaging.",
+    "Scope Boundary Separation: Direct operational combustion CO2 (tailpipe fuel, grid electricity) represents immediate fossil fuel displacement. Scope 3 lifecycle packaging CO2e represents avoided virgin raw-material acquisition across the supply chain. They are calculated across distinct physical boundaries and must not be conflated as equivalent direct local emissions reductions.",
+    "Non-Verification Notice: Figures represent modeled potential avoidance per standard implementation unit. Campaign participation does NOT constitute certified carbon credits or independently verified physical emission reductions."
   );
 
   return {
-    potentialAvoidedKgCO2e:
-      totalPotentialKg !== null ? Math.round(totalPotentialKg * 100) / 100 : null,
+    potentialAvoidedKgCO2e: totalPotentialKg,
+    potentialOperationalCO2Kg: roundedOperational,
+    potentialLifecycleCO2eKg: roundedLifecycle,
     accountingBoundary,
     calculationAssumptions: assumptions,
     isIndependentlyVerified: false, // STRICT: Always false
@@ -89,6 +122,7 @@ const INITIAL_CAMPAIGNS: CommunityCampaign[] = [
       "comm_anti_open_burning",
       "comm_community_composting",
     ]),
+    persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
     createdAt: "2026-11-01T08:00:00.000Z",
     updatedAt: "2026-11-20T10:00:00.000Z",
   },
@@ -118,6 +152,7 @@ const INITIAL_CAMPAIGNS: CommunityCampaign[] = [
       "comm_carpool_network",
       "comm_air_filtration",
     ]),
+    persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
     createdAt: "2026-11-10T09:30:00.000Z",
     updatedAt: "2026-11-22T14:15:00.000Z",
   },
@@ -146,6 +181,7 @@ const INITIAL_CAMPAIGNS: CommunityCampaign[] = [
       "comm_efficient_appliance",
       "comm_electricity_monitoring",
     ]),
+    persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
     createdAt: "2026-09-25T11:00:00.000Z",
     updatedAt: "2026-11-24T18:00:00.000Z",
   },
@@ -178,6 +214,20 @@ class CampaignStore {
     return this.campaigns.get(id) || null;
   }
 
+  /**
+   * Validates state transition according to defined community campaign lifecycle.
+   */
+  public isValidTransition(from: CampaignStatus, to: CampaignStatus): boolean {
+    if (from === to) return true;
+    const allowed: Record<CampaignStatus, CampaignStatus[]> = {
+      planned: ["ongoing", "cancelled"],
+      ongoing: ["completed", "cancelled"],
+      completed: [], // Terminal
+      cancelled: [], // Terminal
+    };
+    return allowed[from]?.includes(to) ?? false;
+  }
+
   public create(params: {
     title: string;
     objective: string;
@@ -189,7 +239,12 @@ class CampaignStore {
     locationId?: string;
     notes?: string;
   }): CommunityCampaign {
-    const id = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    // Unique ID generation with collision check
+    let id = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    while (this.campaigns.has(id)) {
+      id = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    }
+
     const nowIso = new Date().toISOString();
     const impact = calculateCampaignImpact(params.selectedActionIds);
 
@@ -206,6 +261,7 @@ class CampaignStore {
       locationId: params.locationId,
       notes: params.notes?.trim() || undefined,
       estimatedImpact: impact,
+      persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -222,10 +278,16 @@ class CampaignStore {
     const existing = this.campaigns.get(id);
     if (!existing) return null;
 
+    // Enforce valid lifecycle transitions
+    if (existing.status !== status && !this.isValidTransition(existing.status, status)) {
+      return null;
+    }
+
     const updated: CommunityCampaign = {
       ...existing,
       status,
       notes: notes ? notes.trim() : existing.notes,
+      persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
       updatedAt: new Date().toISOString(),
     };
 

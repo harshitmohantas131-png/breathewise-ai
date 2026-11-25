@@ -530,9 +530,9 @@ The comparison engine deterministically computes differences between multiple ne
 
 ---
 
-## 12. Community Action & Pollution Response Intelligence Architecture (Level 7.0)
+## 12. Community Action & Pollution Response Intelligence Architecture (Level 7.0 & 7.0.1 Audited)
 
-Level 7.0 introduces an operational pollution-response intelligence layer bridging environmental telemetry with pragmatic community-scale action planning.
+Level 7.0 & 7.0.1 introduce an operational pollution-response intelligence layer bridging environmental telemetry with pragmatic community-scale action planning, backed by rigorous scientific provenance, separation of measured telemetry from precautionary guidance, and transparent in-memory persistence models.
 
 ```
        ┌────────────────────────────────────────────────────────┐
@@ -542,70 +542,74 @@ Level 7.0 introduces an operational pollution-response intelligence layer bridgi
                    │                                │
                    ▼                                ▼
        ┌────────────────────────┐       ┌────────────────────────┐
-       │ POST /api/community/   │       │ POST /api/community/   │
-       │       action-plan      │       │        campaigns       │
-       │ (Gemini 3.8 Flash AI)  │       │ (Impact Calc & Store)  │
+       │ POST /api/community/   │       │ GET/POST/PATCH         │
+       │       action-plan      │       │ /api/community/        │
+       │ (Gemini 3.8 Flash AI)  │       │       campaigns        │
        └───────────┬────────────┘       └───────────┬────────────┘
                    │                                │
                    ▼                                ▼
        ┌────────────────────────┐       ┌────────────────────────┐
        │   Community Advisor    │       │    Campaign Manager    │
        │ • Anti-hallucination   │       │ • Scope 1/2 vs 3 Split │
-       │ • Prompt Injection Def.│       │ • Action Deduplication │
-       │ • Deterministic FB     │       │ • Verification Notice  │
+       │ • Hardened Injection   │       │ • Action Deduplication │
+       │ • Deterministic FB     │       │ • In-Memory Disclosure │
        └───────────┬────────────┘       └───────────┬────────────┘
                    │                                │
                    ▼                                ▼
        ┌────────────────────────┐       ┌────────────────────────┐
-       │   Pollution Response   │       │  Action Library (16)   │
+       │   Pollution Response   │       │  Action Library (17)   │
        │ • Multi-scale (CPCB,   │       │ • Transport, Energy,   │
        │   US EPA, OpenWeather) │       │   Waste, Indoor Air    │
-       │ • Response Tiers       │       │ • Real factor citations│
+       │ • Precautionary Split  │       │ • Verified Factor URLs │
        └────────────────────────┘       └────────────────────────┘
 ```
 
 ### 12.1 Multi-Scale Pollution Response Classification (`src/lib/community/pollution-response.ts`)
 The response engine deterministically maps air quality observations into operational response tiers:
 - **Response Tiers:**
-  - `baseline` (AQI ≤ 100 on CPCB/EPA, or Tier 1–2 on OpenWeather): Long-term environmental stewardship, public transit encouragement, and continuous energy efficiency.
-  - `advisory` (AQI 101–200 on CPCB/EPA, or Tier 3 on OpenWeather): Sensitive group warnings, voluntary school/workplace carpooling, and outdoor activity mindfulness.
-  - `alert` (AQI 201–300 on CPCB/EPA, or Tier 4 on OpenWeather): Curtailed outdoor school hours, mandatory diesel generator audits, active micro-mobility reduction during inversion hours.
+  - `baseline` (AQI ≤ 100 on CPCB/EPA, or Tier 1 on OpenWeather): Long-term environmental stewardship, clean transit, and continuous energy efficiency.
+  - `preventive_advisory` (AQI 101–200 on CPCB/EPA, or Tier 2 on OpenWeather): Sensitive group warnings, voluntary school/workplace carpooling, and outdoor activity mindfulness.
+  - `active_curtailment` (AQI 201–300 on CPCB/EPA, or Tier 3–4 on OpenWeather): Curtailed outdoor school hours, mandatory diesel generator audits, active micro-mobility reduction during inversion hours.
   - `emergency_response` (AQI > 300 on CPCB/EPA, or Tier 5 on OpenWeather): Emergency exposure avoidance, community indoor clean-air sanctuary deployment, strict diesel generator restrictions, and immediate anti-open-burning vigilance.
 - **Scale-Independence:** Operates correctly whether input scale is CPCB NAQI (0–500), US EPA AQI (0–500), or OpenWeather (1–5 ordinal). OpenWeather 1–5 is never converted to a fabricated 0–500 value.
-- **Data Quality & Staleness Confidence:**
-  - Confidence scoring factors in observation freshness (telemetry > 60 minutes old incurs a staleness penalty) and provider classification (`physical_station` receives higher confidence than indicative `low_cost_sensor` or `modelled_coordinate`).
-  - Graceful degradation: handles missing, partial, or completely unavailable telemetry by falling back to conservative precautionary tiers with prominent data quality notes.
-- **Statutory Precedence Disclaimer:** Every classification explicitly discloses that advice is informational and does not supersede emergency government directives (e.g. Graded Response Action Plan / GRAP in Delhi-NCR).
+- **Precautionary vs. Measured Telemetry Separation (Level 7.0.1 Audit):**
+  - Explicitly distinguishes verified real-time telemetry (`guidanceReason: "measured_telemetry"`, `isPrecautionaryGuidance: false`) from precautionary guidance prompted by stale telemetry (`>60m`, `guidanceReason: "stale_telemetry_precaution"`) or missing data (`guidanceReason: "missing_telemetry_precaution"`).
+  - Telemetry freshness is strictly bounded: observations older than 60 minutes degrade confidence and trigger precautionary alerts.
+- **Statutory Precedence & Emergency Safety:**
+  - Operational response tiers are application-defined guidance classifications and do NOT constitute statutory regulatory stages (such as GRAP Stages I–IV) or official emergency declarations.
+  - BreatheWiseAI does not issue statutory emergency orders or medical diagnoses. Official government notifications, municipal orders, and statutory directives take absolute precedence. No health guarantees are provided.
 
 ### 12.2 Evidence-Based Action Library & Deterministic Planner (`src/lib/community/action-library.ts`, `action-planner.ts`)
 - **Action Library Structure:**
-  - 16 curated actions evenly distributed across 4 domains: `transportation`, `household_energy`, `waste_management`, and `indoor_air`.
+  - 17 curated actions evenly distributed across 4 domains: `transportation` (5), `household_energy` (4), `waste_management` (4), and `indoor_air` (4).
   - Realistic participant groups: `individual`, `household`, `rwa`, `educational_institution`, `workplace`, `local_business`.
-  - Provenance citations: CEA Version 22.0 (0.675 kg CO₂/kWh direct generation), ARAI transit factors, BEE India AC standards, DMRC passenger-km benchmarks, MoEFCC waste guidelines, and WHO Air Quality Guidelines.
+  - Provenance citations: CEA Version 22.0 (0.675 kg CO₂/kWh direct generation at busbars, net generation basis, excluding T&D losses), ARAI BS-VI transit factors, BEE India AC (24°C default) and BLDC fan standards, DMRC CarbonLite benchmarks, MoEFCC Solid Waste Management Rules, WHO Household Fuel Combustion Guidelines, and ASHRAE 62.1/62.2.
+  - Zero fabricated carbon metrics: unmeasured home composting and open-burning vigilance maintain `potentialAvoidedKgCO2ePerUnit: null` with qualitative environmental benefit disclosures.
 - **Deterministic Ranking Engine:**
   - Evaluates current response tier, target participant group, action difficulty, and dominant pollutant.
   - Scores actions deterministically, ensuring high-priority emergency actions (e.g. anti-open-burning, indoor filtration, generator curbs) surface first during severe episodes without requiring LLM generation.
 
 ### 12.3 Gemini Community Advisor & Anti-Hallucination Guardrails (`src/lib/ai/community-advisor.ts`)
 - **Model Resolution:** `gemini-3.8-flash` via official `@google/genai` SDK with OpenAPI schema typing and server-only execution boundary (`import "server-only"`).
-- **Anti-Prompt-Injection Defense:** Sanitizes and neutralizes user-supplied community goals or contexts matching known prompt-injection tokens (`ignore previous instructions`, `system prompt`, `override`, `jailbreak`).
+- **Anti-Prompt-Injection Defense:** Sanitizes and neutralizes user-supplied community goals or contexts matching known prompt-injection tokens (`ignore previous instructions`, `system prompt`, `override`, `jailbreak`, `pretend to be`, script tags).
 - **Anti-Hallucination & Macro-Meteorological Guardrails:**
   - Strictly rejects text asserting that local or community actions will "reduce citywide AQI", "clean Delhi's air", or "guarantee zero pollution".
   - Mandates clear separation: distinguishes local exposure reduction and cumulative greenhouse gas mitigation from uncontrollable regional meteorological inversions.
 - **Deterministic Offline Fallback:** If the Gemini API key is missing, network calls fail, or generated text fails guardrails, the service falls back transparently to `generateDeterministicCommunityActionPlan` with 100% feature parity.
 
 ### 12.4 Campaign Impact Estimation & Accounting Separation (`src/lib/community/campaign-manager.ts`)
-- **Deduplication:** Selected action IDs are strictly deduplicated (`Array.from(new Set(selectedActionIds))`) to prevent accidental or malicious double-counting.
-- **Boundary Separation:**
-  - Directly calculates operational Scope 1/2 $\text{CO}_2$ mitigation potential (`potentialMonthlyOperationalCO2Kg`) separately from Scope 3 lifecycle packaging $\text{CO}_2\text{e}$ (`potentialMonthlyLifecycleCO2eKg`).
-  - Never conflates direct combustion $\text{CO}_2$ with lifecycle supply chain $\text{CO}_2\text{e}$.
+- **In-Memory Persistence Disclosure:** All campaigns and endpoints explicitly disclose that data is retained in server memory only (`IN_MEMORY_PERSISTENCE_DISCLOSURE`) and will not persist across server restarts or multi-instance deployments.
+- **Lifecycle Transition Constraints:** Enforces a deterministic finite state machine (`planned` → `ongoing` → `completed` / `cancelled`), rejecting invalid status changes (such as reopening completed or cancelled campaigns).
+- **Accounting Boundary Separation:**
+  - Subtotals are calculated independently for Scope 1/2 direct operational $\text{CO}_2$ (`potentialOperationalCO2Kg`) and Scope 3 lifecycle packaging $\text{CO}_2\text{e}$ (`potentialLifecycleCO2eKg`).
+  - Never conflates direct tailpipe/combustion $\text{CO}_2$ with lifecycle supply chain $\text{CO}_2\text{e}$.
 - **Transparent Verification Disclosure:**
   - Explicitly tags all impact metrics with `isIndependentlyVerified: false`.
   - Discloses that participant engagement numbers and emissions calculations represent illustrative engineering models, not certified environmental credits.
 
 ### 12.5 API Security & Resiliency
 - `POST /api/community/action-plan`: 32 KB payload limit, 20 requests/minute rate limit (`communityActionRateLimiter`), location and telemetry lookup, and no-cache headers.
-- `GET | POST | PATCH /api/community/campaigns`: 32 KB payload limit, 30 requests/minute rate limit (`campaignRateLimiter`), full server-side impact recalculation, and status transition validation.
+- `GET | POST | PATCH /api/community/campaigns`: 32 KB payload limit enforced across all methods (including PATCH), 30 requests/minute rate limit (`campaignRateLimiter`), full server-side impact recalculation, lifecycle validation, and persistence disclosures.
 
 ---
 
@@ -618,7 +622,7 @@ The response engine deterministically maps air quality observations into operati
 2. **Integration Testing (`tests/integration/`):**
    - Validates that provider contracts adhere to Zod validation schemas.
    - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`, `/api/community/air-quality`, `/api/community/action-plan`, `/api/community/campaigns`).
-   - Verifies rate limiting, payload-size limits, stale telemetry evaluation, partial failure resilience, error mappings, and server-side recalculation.
+   - Verifies rate limiting, payload-size limits (including PATCH 32 KB enforcement), stale telemetry evaluation, partial failure resilience, error mappings, lifecycle transitions, and server-side recalculation.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
@@ -630,7 +634,7 @@ The response engine deterministically maps air quality observations into operati
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 402 passing tests across 38 suites)
+  - `npm run test` (Vitest unit and integration suites - 408 passing tests across 38 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
 
