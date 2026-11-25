@@ -4,8 +4,10 @@ import { campaignRepository } from "@/lib/community/campaign-repository";
 import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
 import { UpdateActivitySchema } from "@/lib/validation/community-persistence-schema";
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function GET(
@@ -47,6 +49,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const { activityId } = params;
     const existing = activityRepository.getById(activityId);
     if (!existing) {
@@ -54,19 +64,31 @@ export async function PATCH(
     }
 
     const campaign = campaignRepository.getById(existing.campaignId);
-    const communityId = campaign?.communityId || "comm-anand-vihar";
+    if (!campaign) {
+      return NextResponse.json({ error: "Associated campaign not found.", code: "NOT_FOUND" }, { status: 404 });
+    }
+    const communityId = campaign.communityId;
 
     // RBAC: Requires at least ORGANIZER role
     const sessionContext = getSessionFromRequest(request);
-    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
-    if (sessionContext) {
-      try {
-        verifyCommunityAccess(sessionContext.user.id, communityId, "organizer");
-      } catch (authErr: unknown) {
-        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
-        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
-      }
+    if (!sessionContext) {
+      return NextResponse.json(
+        { error: "Authentication required to update an activity.", code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
+
+    try {
+      verifyCommunityAccess(sessionContext.user.id, communityId, "organizer");
+    } catch (authErr: unknown) {
+      const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+      return NextResponse.json(
+        { error: msg, code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const actingUserId = sessionContext.user.id;
 
     const rawBody = await request.text();
     if (Buffer.byteLength(rawBody, "utf8") > MAX_PAYLOAD_BYTES) {
@@ -115,6 +137,14 @@ export async function DELETE(
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const { activityId } = params;
     const existing = activityRepository.getById(activityId);
     if (!existing) {
@@ -122,19 +152,31 @@ export async function DELETE(
     }
 
     const campaign = campaignRepository.getById(existing.campaignId);
-    const communityId = campaign?.communityId || "comm-anand-vihar";
+    if (!campaign) {
+      return NextResponse.json({ error: "Associated campaign not found.", code: "NOT_FOUND" }, { status: 404 });
+    }
+    const communityId = campaign.communityId;
 
     // RBAC: Requires OWNER role
     const sessionContext = getSessionFromRequest(request);
-    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
-    if (sessionContext) {
-      try {
-        verifyCommunityAccess(sessionContext.user.id, communityId, "owner");
-      } catch (authErr: unknown) {
-        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
-        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
-      }
+    if (!sessionContext) {
+      return NextResponse.json(
+        { error: "Authentication required to delete an activity.", code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
+
+    try {
+      verifyCommunityAccess(sessionContext.user.id, communityId, "owner");
+    } catch (authErr: unknown) {
+      const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+      return NextResponse.json(
+        { error: msg, code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const actingUserId = sessionContext.user.id;
 
     try {
       const deleted = activityRepository.delete(activityId, actingUserId, communityId);

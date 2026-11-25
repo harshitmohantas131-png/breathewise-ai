@@ -5,6 +5,7 @@ import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(
   request: NextRequest,
@@ -23,9 +24,27 @@ export async function GET(
       return NextResponse.json({ error: `Campaign '${campaignId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
     }
 
-    // Cross-community access check if authenticated
     const sessionContext = getSessionFromRequest(request);
-    if (sessionContext && sessionContext.activeCommunity.id !== campaign.communityId) {
+
+    // Private campaign protection:
+    // If a campaign is designated private, only authenticated members of that community may access analytics.
+    if (campaign.isPublic === false) {
+      if (!sessionContext) {
+        return NextResponse.json(
+          { error: "Authentication required to access private community analytics.", code: "UNAUTHORIZED" },
+          { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+      try {
+        verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
+      } catch {
+        return NextResponse.json(
+          { error: "Access denied to private community campaign analytics.", code: "CROSS_COMMUNITY_DENIED" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+    } else if (sessionContext && sessionContext.activeCommunity.id !== campaign.communityId) {
+      // Cross-community access check if authenticated
       try {
         verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
       } catch {

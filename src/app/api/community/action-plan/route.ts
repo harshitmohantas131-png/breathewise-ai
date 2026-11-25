@@ -13,6 +13,7 @@ import { generateCommunityActionPlan } from "@/lib/ai/community-advisor";
 import { CommunityObservation } from "@/types/community";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 

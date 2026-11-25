@@ -16,6 +16,7 @@ import {
 } from "@/types/community";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 // Maximum allowable request payload size: 32 KB
 const MAX_PAYLOAD_BYTES = 32 * 1024;

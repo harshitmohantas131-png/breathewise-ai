@@ -67,6 +67,7 @@ export class CampaignRepository {
     endDate: string;
     requiredResources?: string[];
     locationId?: string;
+    isPublic?: boolean;
     notes?: string;
   }): PersistentCampaign {
     ensureDatabaseMigrated();
@@ -74,15 +75,16 @@ export class CampaignRepository {
     const id = `camp-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const nowIso = new Date().toISOString();
     const impact = calculateCampaignImpact(params.selectedActionIds);
+    const isPublic = params.isPublic !== undefined ? (params.isPublic ? 1 : 0) : 1;
 
     return runInTransaction(() => {
       db.prepare(`
         INSERT INTO campaigns (
           id, community_id, created_by, title, objective, target_participant_group,
-          selected_action_ids, start_date, end_date, required_resources, status, location_id, notes,
+          selected_action_ids, start_date, end_date, required_resources, status, location_id, is_public, notes,
           potential_operational_co2_kg, potential_lifecycle_co2e_kg, potential_total_co2e_kg,
           accounting_boundary, calculation_assumptions, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         params.communityId,
@@ -96,6 +98,7 @@ export class CampaignRepository {
         JSON.stringify(params.requiredResources || []),
         "planned",
         params.locationId || null,
+        isPublic,
         params.notes?.trim() || null,
         impact.potentialOperationalCO2Kg,
         impact.potentialLifecycleCO2eKg,
@@ -180,10 +183,18 @@ export class CampaignRepository {
     const existing = this.getById(id);
     if (!existing) return false;
 
-    // Safety rule: Cannot delete ongoing or completed campaigns with active history
+    // Safety rule 1: Cannot delete ongoing or completed campaigns with active history
     if (existing.status === "ongoing" || existing.status === "completed") {
       throw new Error(
         `DELETION_FORBIDDEN: Ongoing or completed campaigns cannot be deleted to maintain historical audit integrity. Cancel the campaign instead.`
+      );
+    }
+
+    // Safety rule 2: Cannot delete a campaign that has recorded voluntary participations
+    const partCountRow = db.prepare("SELECT COUNT(*) as count FROM participations WHERE campaign_id = ?").get(id) as { count: number };
+    if (partCountRow.count > 0) {
+      throw new Error(
+        `CAMPAIGN_DELETE_FORBIDDEN: Campaign has ${partCountRow.count} recorded participation entries and cannot be deleted to preserve audit integrity. Transition status to cancelled instead.`
       );
     }
 
@@ -235,6 +246,7 @@ export class CampaignRepository {
       requiredResources,
       status: row.status as CampaignStatus,
       locationId: row.location_id ? String(row.location_id) : undefined,
+      isPublic: row.is_public !== undefined ? Number(row.is_public) === 1 : true,
       notes: row.notes ? String(row.notes) : undefined,
       estimatedImpact,
       storageMode: getStorageMode(),

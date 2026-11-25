@@ -450,6 +450,34 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 3,
+    name: "003_production_security_and_integrity_hardening",
+    up: () => {
+      const db = getDb();
+
+      // 1. Add is_demo column to users table
+      const userColumns = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+      if (!userColumns.some((col) => col.name === "is_demo")) {
+        db.exec("ALTER TABLE users ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0;");
+      }
+      // Explicitly mark all demo personas as demo accounts
+      db.exec("UPDATE users SET is_demo = 1 WHERE email LIKE '%@breathewise.demo';");
+
+      // 2. Add is_public column to campaigns table
+      const campaignColumns = db.prepare("PRAGMA table_info(campaigns)").all() as Array<{ name: string }>;
+      if (!campaignColumns.some((col) => col.name === "is_public")) {
+        db.exec("ALTER TABLE campaigns ADD COLUMN is_public INTEGER NOT NULL DEFAULT 1;");
+      }
+
+      // 3. Atomic unique partial index to prevent concurrent race-condition duplicate submissions
+      db.exec(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_participations_daily_unique
+        ON participations (activity_id, user_id, contribution_type, substr(created_at, 1, 10))
+        WHERE is_correction = 0;
+      `);
+    },
+  },
 ];
 
 /**

@@ -36,6 +36,7 @@ export interface CommunityUser {
   id: string;
   email: string;
   displayName: string;
+  isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -105,6 +106,7 @@ export interface PersistentCampaign {
   requiredResources: string[];
   status: CampaignStatus;
   locationId?: string;
+  isPublic?: boolean;
   notes?: string;
   estimatedImpact?: CampaignImpactEstimate;
   storageMode: StorageMode;

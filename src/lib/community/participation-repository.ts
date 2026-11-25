@@ -61,51 +61,65 @@ export class ParticipationRepository {
     const now = new Date();
     const todayDate = now.toISOString().split("T")[0]; // YYYY-MM-DD
 
-    // DUPLICATE PREVENTION:
-    // Check if the user already submitted a contribution of the same contribution_type for this activity today
-    const existing = db.prepare(`
-      SELECT id FROM participations
-      WHERE activity_id = ?
-        AND user_id = ?
-        AND contribution_type = ?
-        AND DATE(created_at) = ?
-        AND is_correction = 0
-    `).get(params.activityId, params.userId, params.contributionType, todayDate);
-
-    if (existing) {
+    // Independent verification integrity:
+    // Clients cannot directly assign independently_verified without trusted server workflow
+    if (params.verificationStatus === "independently_verified") {
       throw new Error(
-        `DUPLICATE_CONTRIBUTION_SUBMISSION: A contribution of type '${params.contributionType}' has already been recorded for this activity today. Use the correction option if you need to adjust quantities.`
+        "UNAUTHORIZED_VERIFICATION_STATUS: Clients cannot self-assign 'independently_verified'. Independent verification requires documented evidence and an authorized server-side verification workflow."
       );
     }
 
+    const verificationStatus = params.verificationStatus || "self_reported";
     const id = `part-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const nowIso = now.toISOString();
 
-    // Default verification status is self_reported unless explicitly marked organizer_recorded by an organizer
-    const verificationStatus = params.verificationStatus || "self_reported";
-
     return runInTransaction(() => {
-      db.prepare(`
-        INSERT INTO participations (
-          id, activity_id, campaign_id, user_id, contributor_name, contribution_type,
-          quantity, unit, verification_status, is_correction, original_record_id, notes,
-          recorded_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)
-      `).run(
-        id,
-        params.activityId,
-        params.campaignId,
-        params.userId,
-        params.contributorName.trim(),
-        params.contributionType.trim(),
-        params.quantity ?? null,
-        params.unit?.trim() ?? null,
-        verificationStatus,
-        params.notes?.trim() ?? null,
-        params.recordedBy,
-        nowIso,
-        nowIso
-      );
+      // DUPLICATE PREVENTION (Locked inside immediate transaction to prevent concurrent race conditions):
+      const existing = db.prepare(`
+        SELECT id FROM participations
+        WHERE activity_id = ?
+          AND user_id = ?
+          AND contribution_type = ?
+          AND DATE(created_at) = ?
+          AND is_correction = 0
+      `).get(params.activityId, params.userId, params.contributionType, todayDate);
+
+      if (existing) {
+        throw new Error(
+          `DUPLICATE_CONTRIBUTION_SUBMISSION: A contribution of type '${params.contributionType}' has already been recorded for this activity today. Use the correction option if you need to adjust quantities.`
+        );
+      }
+
+      try {
+        db.prepare(`
+          INSERT INTO participations (
+            id, activity_id, campaign_id, user_id, contributor_name, contribution_type,
+            quantity, unit, verification_status, is_correction, original_record_id, notes,
+            recorded_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?, ?, ?)
+        `).run(
+          id,
+          params.activityId,
+          params.campaignId,
+          params.userId,
+          params.contributorName.trim(),
+          params.contributionType.trim(),
+          params.quantity ?? null,
+          params.unit?.trim() ?? null,
+          verificationStatus,
+          params.notes?.trim() ?? null,
+          params.recordedBy,
+          nowIso,
+          nowIso
+        );
+      } catch (insertErr: unknown) {
+        if (insertErr instanceof Error && insertErr.message.includes("UNIQUE")) {
+          throw new Error(
+            `DUPLICATE_CONTRIBUTION_SUBMISSION: A concurrent contribution of type '${params.contributionType}' was already recorded for this activity today.`
+          );
+        }
+        throw insertErr;
+      }
 
       // Audit log
       db.prepare(`

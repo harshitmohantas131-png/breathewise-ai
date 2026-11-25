@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { participationRepository } from "@/lib/community/participation-repository";
 import { campaignRepository } from "@/lib/community/campaign-repository";
-import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
+import { getSessionFromRequest, verifyCommunityAccess, hasMinimumRole } from "@/lib/auth/session-manager";
 import { CorrectParticipationSchema } from "@/lib/validation/community-persistence-schema";
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function PATCH(
@@ -19,6 +22,22 @@ export async function PATCH(
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const sessionContext = getSessionFromRequest(request);
+    if (!sessionContext) {
+      return NextResponse.json(
+        { error: "Authentication required to submit corrections.", code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const { recordId } = params;
     const existing = participationRepository.getById(recordId);
     if (!existing) {
@@ -26,22 +45,32 @@ export async function PATCH(
     }
 
     const campaign = campaignRepository.getById(existing.campaignId);
-    const communityId = campaign?.communityId || "comm-anand-vihar";
-
-    const sessionContext = getSessionFromRequest(request);
-    const actingUserId = sessionContext?.user.id || existing.userId;
-
-    // Authorization: User must either be the original contributor, or an organizer/owner
-    if (sessionContext) {
-      const isOwnerOrOrg = sessionContext.role === "owner" || sessionContext.role === "organizer";
-      const isOriginalContributor = sessionContext.user.id === existing.userId;
-      if (!isOwnerOrOrg && !isOriginalContributor) {
-        return NextResponse.json(
-          { error: "Only the original contributor or community organizers may submit a correction.", code: "FORBIDDEN" },
-          { status: 403 }
-        );
-      }
+    if (!campaign) {
+      return NextResponse.json({ error: "Associated campaign not found.", code: "NOT_FOUND" }, { status: 404 });
     }
+    const communityId = campaign.communityId;
+
+    // Cross-community check
+    try {
+      verifyCommunityAccess(sessionContext.user.id, communityId);
+    } catch {
+      return NextResponse.json(
+        { error: "Access denied to cross-community participation.", code: "CROSS_COMMUNITY_DENIED" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    // Authorization: User must either be the original contributor, or an organizer/owner of this community
+    const isOwnerOrOrg = hasMinimumRole(sessionContext.role, "organizer");
+    const isOriginalContributor = sessionContext.user.id === existing.userId;
+    if (!isOwnerOrOrg && !isOriginalContributor) {
+      return NextResponse.json(
+        { error: "Only the original contributor or community organizers may submit a correction.", code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const actingUserId = sessionContext.user.id;
 
     const rawBody = await request.text();
     if (Buffer.byteLength(rawBody, "utf8") > MAX_PAYLOAD_BYTES) {
@@ -97,6 +126,22 @@ export async function DELETE(
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const sessionContext = getSessionFromRequest(request);
+    if (!sessionContext) {
+      return NextResponse.json(
+        { error: "Authentication required to withdraw contributions.", code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const { recordId } = params;
     const existing = participationRepository.getById(recordId);
     if (!existing) {
@@ -104,22 +149,30 @@ export async function DELETE(
     }
 
     const campaign = campaignRepository.getById(existing.campaignId);
-    const communityId = campaign?.communityId || "comm-anand-vihar";
+    if (!campaign) {
+      return NextResponse.json({ error: "Associated campaign not found.", code: "NOT_FOUND" }, { status: 404 });
+    }
+    const communityId = campaign.communityId;
 
-    const sessionContext = getSessionFromRequest(request);
-    const actingUserId = sessionContext?.user.id || existing.userId;
-
-    if (sessionContext) {
-      const isOwnerOrOrg = sessionContext.role === "owner" || sessionContext.role === "organizer";
-      const isOriginalContributor = sessionContext.user.id === existing.userId;
-      if (!isOwnerOrOrg && !isOriginalContributor) {
-        return NextResponse.json(
-          { error: "Only the original contributor or community organizers may withdraw a contribution.", code: "FORBIDDEN" },
-          { status: 403 }
-        );
-      }
+    try {
+      verifyCommunityAccess(sessionContext.user.id, communityId);
+    } catch {
+      return NextResponse.json(
+        { error: "Access denied to cross-community participation.", code: "CROSS_COMMUNITY_DENIED" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
 
+    const isOwnerOrOrg = hasMinimumRole(sessionContext.role, "organizer");
+    const isOriginalContributor = sessionContext.user.id === existing.userId;
+    if (!isOwnerOrOrg && !isOriginalContributor) {
+      return NextResponse.json(
+        { error: "Only the original contributor or community organizers may withdraw a contribution.", code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const actingUserId = sessionContext.user.id;
     const withdrawn = participationRepository.withdraw(recordId, actingUserId, communityId);
     return NextResponse.json(
       { success: withdrawn, message: "Record withdrawn in accordance with privacy rules.", recordId },

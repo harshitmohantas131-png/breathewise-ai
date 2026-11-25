@@ -20,6 +20,16 @@ export const ParticipationVerificationStatusSchema = z.enum([
 ]);
 
 /**
+ * Client-assignable verification statuses.
+ * STRICT: Clients cannot assign 'independently_verified'; independent verification
+ * requires documented evidence and an authorized server-side audit workflow.
+ */
+export const ClientParticipationVerificationStatusSchema = z.enum([
+  "self_reported",
+  "organizer_recorded",
+]);
+
+/**
  * Date string format YYYY-MM-DD.
  */
 const DateStringSchema = z
@@ -49,6 +59,7 @@ export const CreatePersistentCampaignSchema = z
     endDate: DateStringSchema,
     requiredResources: z.array(z.string().trim().min(1).max(100)).max(20).optional().default([]),
     locationId: z.string().max(80).optional(),
+    isPublic: z.boolean().optional().default(true),
     notes: z.string().trim().max(1000).optional(),
   })
   .refine((data) => data.endDate >= data.startDate, {
@@ -115,7 +126,7 @@ export const RecordParticipationSchema = z.object({
   contributionType: z.string().trim().min(2, "Contribution type is required").max(60),
   quantity: z.number().positive("Quantity must be positive").max(100000).nullable().optional(),
   unit: z.string().trim().max(20).nullable().optional(),
-  verificationStatus: ParticipationVerificationStatusSchema.default("self_reported"),
+  verificationStatus: ClientParticipationVerificationStatusSchema.default("self_reported"),
   notes: z.string().trim().max(500).nullable().optional(),
 });
 

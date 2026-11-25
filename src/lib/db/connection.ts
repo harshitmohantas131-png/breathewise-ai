@@ -72,9 +72,10 @@ class DatabaseConnection {
       }
     }
 
-    // Configure SQLite pragmas for relational integrity and write-ahead logging
+    // Configure SQLite pragmas for relational integrity, concurrency, and write-ahead logging
     try {
       this.db.exec("PRAGMA foreign_keys = ON;");
+      this.db.exec("PRAGMA busy_timeout = 5000;");
       if (this.dbPath !== ":memory:") {
         this.db.exec("PRAGMA journal_mode = WAL;");
         this.db.exec("PRAGMA synchronous = NORMAL;");
@@ -100,22 +101,65 @@ class DatabaseConnection {
   }
 
   /**
-   * Executes a callback within an explicit atomic SQLite transaction.
+   * Executes a callback within an explicit atomic SQLite transaction with retry handling for SQLITE_BUSY.
    */
   public transaction<T>(callback: () => T): T {
     const db = this.getDatabase();
-    db.exec("BEGIN IMMEDIATE TRANSACTION;");
-    try {
-      const result = callback();
-      db.exec("COMMIT;");
-      return result;
-    } catch (error) {
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (attempts < maxAttempts) {
+      attempts++;
       try {
-        db.exec("ROLLBACK;");
-      } catch {
-        // Ignore rollback error if transaction already aborted
+        db.exec("BEGIN IMMEDIATE TRANSACTION;");
+        try {
+          const result = callback();
+          db.exec("COMMIT;");
+          return result;
+        } catch (error) {
+          try {
+            db.exec("ROLLBACK;");
+          } catch {
+            // Ignore rollback error if transaction already aborted
+          }
+          throw error;
+        }
+      } catch (err: unknown) {
+        const isBusy =
+          err instanceof Error &&
+          (err.message.includes("busy") || err.message.includes("locked"));
+
+        if (isBusy && attempts < maxAttempts) {
+          // Micro-delay before retrying transaction
+          continue;
+        }
+        throw err;
       }
-      throw error;
+    }
+
+    throw new Error("SQLITE_BUSY: Database locked after retry attempts.");
+  }
+
+  /**
+   * Checkpoints WAL and creates a clean copy of the database for backup and disaster recovery.
+   */
+  public backupDatabase(destinationPath: string): { success: boolean; path: string } {
+    if (this.dbPath === ":memory:") {
+      throw new Error("Cannot snapshot an in-memory database to disk.");
+    }
+    const db = this.getDatabase();
+    try {
+      // Force WAL checkpoint to flush all uncommitted journal frames into the main DB file
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+      const destDir = path.dirname(destinationPath);
+      if (!fs.existsSync(destDir)) {
+        fs.mkdirSync(destDir, { recursive: true });
+      }
+      fs.copyFileSync(this.dbPath, destinationPath);
+      return { success: true, path: destinationPath };
+    } catch (err) {
+      console.error("[DatabaseConnection] Backup failed:", err);
+      throw new Error(`Backup failed: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 }
@@ -124,4 +168,5 @@ export const getDb = () => DatabaseConnection.getInstance().getDatabase();
 export const getStorageMode = () => DatabaseConnection.getInstance().getStorageMode();
 export const getDbPath = () => DatabaseConnection.getInstance().getDbPath();
 export const runInTransaction = <T>(cb: () => T) => DatabaseConnection.getInstance().transaction(cb);
+export const backupDatabase = (dest: string) => DatabaseConnection.getInstance().backupDatabase(dest);
 export const resetDbConnection = () => DatabaseConnection.resetInstance();

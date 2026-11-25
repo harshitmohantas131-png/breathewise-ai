@@ -1,17 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db/connection";
 import { ensureDatabaseMigrated } from "@/lib/db/migrations";
-import { verifyPassword } from "@/lib/auth/password";
+import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { createSession, createDemoPersonaSession, SESSION_COOKIE_NAME } from "@/lib/auth/session-manager";
 import { DEMO_PERSONAS } from "@/lib/auth/demo-personas";
 import { LoginRequestSchema } from "@/lib/validation/community-persistence-schema";
 import { CommunityRole } from "@/types/community-persistence";
+import { authRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function POST(request: NextRequest) {
   try {
+    const clientIp = extractClientIp(request.headers);
+    const rateCheck = authRateLimiter.check(clientIp);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: "Too many login attempts. Please wait before trying again.",
+          code: "RATE_LIMITED",
+        },
+        { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const contentLength = request.headers.get("content-length");
     if (contentLength && parseInt(contentLength, 10) > MAX_PAYLOAD_BYTES) {
       return NextResponse.json(
@@ -38,8 +62,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isProduction = process.env.NODE_ENV === "production";
+    const allowDemoAuth = process.env.ALLOW_DEMO_AUTH === "true";
+
     // Handle 1-click Demo Persona Switching
     if (typeof parsedBody === "object" && parsedBody !== null && "demoPersona" in parsedBody) {
+      // Production isolation: Disallow 1-click demo persona switcher in production
+      if (isProduction && !allowDemoAuth) {
+        return NextResponse.json(
+          {
+            error: "Demo persona switching is strictly disabled in production environments.",
+            code: "DEMO_MODE_DISABLED",
+          },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+
       const demoRole = (parsedBody as { demoPersona: string }).demoPersona as CommunityRole;
       if (!DEMO_PERSONAS[demoRole]) {
         return NextResponse.json(
@@ -70,7 +108,7 @@ export async function POST(request: NextRequest) {
         name: SESSION_COOKIE_NAME,
         value: rawToken,
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: isProduction,
         sameSite: "lax",
         path: "/",
         maxAge: 24 * 3600,
@@ -95,19 +133,40 @@ export async function POST(request: NextRequest) {
     ensureDatabaseMigrated();
     const db = getDb();
     const userRow = db.prepare(`
-      SELECT id, email, display_name, password_hash, salt FROM users WHERE email = ?
+      SELECT id, email, display_name, password_hash, salt, is_demo FROM users WHERE email = ?
     `).get(validationResult.data.email) as {
       id: string;
       email: string;
       display_name: string;
       password_hash: string;
       salt: string;
+      is_demo?: number;
     } | undefined;
 
-    if (!userRow || !verifyPassword(validationResult.data.password, userRow.password_hash, userRow.salt)) {
+    // Account enumeration protection: perform constant-time dummy hash on non-existent user
+    if (!userRow) {
+      hashPassword("dummy_timing_mitigation_pad", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
       return NextResponse.json(
         { error: "Invalid email or password.", code: "INVALID_CREDENTIALS" },
-        { status: 401 }
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    // Production isolation: Reject default demo credentials in production
+    if (isProduction && !allowDemoAuth && (userRow.is_demo === 1 || userRow.email.endsWith("@breathewise.demo"))) {
+      return NextResponse.json(
+        {
+          error: "Demo accounts and default demo credentials cannot be used in production.",
+          code: "DEMO_CREDENTIALS_BLOCKED",
+        },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    if (!verifyPassword(validationResult.data.password, userRow.password_hash, userRow.salt)) {
+      return NextResponse.json(
+        { error: "Invalid email or password.", code: "INVALID_CREDENTIALS" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
       );
     }
 
@@ -131,7 +190,7 @@ export async function POST(request: NextRequest) {
       name: SESSION_COOKIE_NAME,
       value: rawToken,
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProduction,
       sameSite: "lax",
       path: "/",
       maxAge: 24 * 3600,

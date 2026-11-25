@@ -660,16 +660,29 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 ```
 
 ### 13.1 Durable Relational Database & Versioned Migrations (`src/lib/db/`)
-- **Engine Selection:** Embedded SQLite with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`) and full foreign-key constraints (`PRAGMA foreign_keys = ON;`). Configurable via `DATABASE_PATH` (defaults to `data/breathewise.db`).
+- **Engine Selection:** Embedded SQLite with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`), full foreign-key constraints (`PRAGMA foreign_keys = ON;`), and connection busy timeout (`PRAGMA busy_timeout = 5000;`). Configurable via `DATABASE_PATH` (defaults to `data/breathewise.db`).
+- **Transaction Safety & Retry:** Multi-record mutations utilize `runInTransaction` with `BEGIN IMMEDIATE TRANSACTION` and automatic retry loops (up to 3 attempts with exponential jitter) upon encountering `SQLITE_BUSY`.
+- **Durability & Backup Procedures:** Dedicated backup procedure (`backupDatabase`) performs explicit WAL checkpointing (`PRAGMA wal_checkpoint(TRUNCATE);`) before copying data files to backup destinations.
+- **Node.js Runtime Enforcement:** All SQLite-dependent Next.js API routes explicitly declare `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"`, ensuring execution occurs strictly in standard Node.js environments rather than unsupported Edge workers.
 - **Versioned Migrations (`src/lib/db/migrations.ts`):** Managed via `schema_migrations` table:
   - Migration 1 (`001_initial_relational_schema`): DDL for `communities`, `users`, `community_memberships`, `sessions`, `campaigns`, `activities`, `participations`, and `audit_logs` with B-tree performance indexes.
   - Migration 2 (`002_seed_demo_communities_and_personas`): Seeds standard NCR communities (Anand Vihar Clean Air Alliance, Central Delhi Eco-Schools Network, Okhla Green Community Collective) and verifiable demo personas with PBKDF2 hashed credentials.
+  - Migration 3 (`003_production_security_and_integrity_hardening`): Adds `is_demo` column to `users`, `is_public` column to `campaigns`, and creates atomic partial unique index `idx_participations_daily_unique` on `(activity_id, user_id, contribution_type, substr(created_at, 1, 10))` where `is_correction = 0`.
 - **Persistence Across Restarts:** Relational records survive server restarts and redeployments, replacing temporary memory structures while maintaining an explicit fallback indicator (`durable_sqlite` vs `in_memory_demo`).
 
-### 13.2 Cryptographic Authentication & Role-Based Access Control (`src/lib/auth/`)
-- **Session Tokens:** 256-bit cryptographically random tokens (`node:crypto.randomBytes`) hashed with SHA-256 before database storage.
-- **Password Security:** Salted PBKDF2 with HMAC-SHA-256 (10,000 iterations, 64-byte key length).
-- **Session Cookies:** HTTP-only, SameSite=Lax, secure cookies (`breathewise_session`) with 24-hour expiration.
+### 13.2 Cryptographic Authentication, Defense-in-Depth & RBAC (`src/lib/auth/`, `src/lib/security/`)
+- **Session Tokens:** 256-bit cryptographically random tokens (`node:crypto.randomBytes(32)`) hashed with SHA-256 before database storage.
+- **Password Security:** Salted PBKDF2 with HMAC-SHA-256:
+  - 210,000 iterations (OWASP/NIST SP 800-63B benchmarked work factor, configurable via `PBKDF2_ITERATIONS`).
+  - 32-byte (256-bit) cryptographically secure salt.
+  - Timing-safe comparison using `crypto.timingSafeEqual` with buffer length guards.
+  - User account enumeration mitigation with dummy PBKDF2 work factor computation when an account is not found.
+- **Session Cookies:** HTTP-only, SameSite=Lax, secure cookies (`breathewise_session`) with 24-hour expiration, plus support for `Authorization: Bearer <token>` revocation.
+- **Rate Limiting & CSRF Protection:**
+  - Token-bucket login rate limiter (`authRateLimiter`) capping authentication attempts to 10 requests per minute per client IP.
+  - CSRF origin validation (`validateCsrfOrigin`) verifying `Origin` and `Referer` headers against `Host` / `X-Forwarded-Host` on state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`).
+- **Production Demo Authentication Isolation:**
+  - In production (`NODE_ENV === "production"`), the 1-click persona switcher and default demo credentials (`*@breathewise.demo`) are strictly rejected with 403 Forbidden (`DEMO_MODE_DISABLED` / `DEMO_CREDENTIALS_BLOCKED`) unless explicitly overridden with `ALLOW_DEMO_AUTH="true"`.
 - **Role Hierarchy & Least Privilege:**
   - `owner` (Weight 4): Administrative authority (delete campaigns, manage activities, assign/revoke community roles).
   - `organizer` (Weight 3): Operational management (create/update campaigns, schedule activities, record contributions for members).
@@ -682,10 +695,16 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 - **Finite-State Machine:** Enforces valid lifecycle transitions (`planned` → `ongoing` → `completed` or `cancelled`). Terminal states (`completed`, `cancelled`) cannot be reopened.
 - **Deletion Safeguard:** Activities with existing participation records cannot be deleted (`ACTIVITY_DELETE_FORBIDDEN`), preserving historical audit integrity.
 
-### 13.4 Voluntary Participation Ledger (`src/lib/community/participation-repository.ts`)
-- **Duplicate Submission Guard:** Rejects identical contributions from the same user for the same activity and contribution type on the same calendar day (`DUPLICATE_CONTRIBUTION_SUBMISSION`).
+### 13.4 Voluntary Participation Ledger & Privacy Protections (`src/lib/community/participation-repository.ts`)
+- **Privacy Protections:** Participation records (`GET /api/community/participation`) are strictly protected:
+  - Unauthenticated access is rejected (401 `UNAUTHORIZED`).
+  - Community membership is enforced (403 `FORBIDDEN`).
+  - Regular contributors and viewers may only view their own contribution history; querying another user's history (`?userId=...`) is restricted to community organizers and owners.
+- **Verification Integrity:** Client submissions cannot self-assign `independently_verified`. Clients may only specify `self_reported` or `organizer_recorded`; unauthorized attempts are rejected with 403 `UNAUTHORIZED_VERIFICATION_STATUS`.
+- **Concurrency & Duplicate Submission Guard:**
+  - Duplicate same-day contributions for the same activity and contribution type are checked inside atomic `BEGIN IMMEDIATE TRANSACTION` blocks.
+  - Enforced at the database engine level via SQLite partial unique index `idx_participations_daily_unique`, eliminating concurrent submission race conditions.
 - **Auditable Correction Chains:** Rather than overwriting historical records in-place, corrections generate a new record with `is_correction: 1`, `original_record_id` reference, and documented justification notes.
-- **Verification Classifications:** Distinguishes `self_reported`, `organizer_recorded`, and `independently_verified`. Self-reported contributions are never represented as certified credits.
 - **Privacy Compliance:** Contributors may withdraw participation records (`DELETE /api/community/participation/[id]`) with auditable redaction.
 
 ### 13.5 Deterministic Participation Analytics & Impact Recalculation (`src/lib/community/analytics-engine.ts`)
@@ -701,7 +720,7 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 1. **Unit Testing (`tests/unit/`):**
    - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 hashing, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
    - Executed via Vitest with coverage reporting.
-   - 441 passing tests across 40 test suites.
+   - 465 passing tests across 42 test suites.
 2. **Integration Testing (`tests/integration/`):**
    - Validates server route handlers (`/api/auth/*`, `/api/community/*`, `/api/air-quality/*`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
    - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, and partial failure resilience.
@@ -710,13 +729,20 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 
 ---
 
-## 15. Deployment Strategy
+## 15. Deployment Architecture & Storage Guarantees
 
-- **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
+### 15.1 Single-Node Persistent Host vs Multi-Tenant Serverless
+- **Single-Node Persistent Deployments (Supported by SQLite):**
+  - When hosted on dedicated compute instances, virtual machines (Google Compute Engine, AWS EC2), or container environments with mounted persistent volumes (e.g. Google Cloud Run with Cloud Storage/persistent disk, Docker compose with persistent host volume), the embedded SQLite implementation with Write-Ahead Logging (`WAL`) provides durable, high-performance ACID transactions.
+- **Multi-Tenant Serverless Deployments (Limitations & Recommendations):**
+  - Serverless platforms with ephemeral filesystems (e.g., standard Vercel Serverless Functions, AWS Lambda without EFS) create new execution environments on demand and discard disk modifications upon teardown. SQLite files stored in `/tmp` or local directories will not persist across cold starts or sync across multiple concurrent lambda instances.
+  - For serverless production deployments requiring horizontal scaling across multiple regions or nodes, BreatheWiseAI provides clean abstraction boundaries (`IAirQualityProvider`, repository interfaces) allowing the SQLite repository layer to be swapped for managed distributed relational databases such as PostgreSQL (Neon, Supabase) or distributed LibSQL (Turso).
+
+### 15.2 Quality Baseline & Build Verification
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 441 passing tests across 40 suites)
+  - `npm run test` (Vitest unit and integration suites - 465 passing tests across 42 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
-- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`) injected securely via container environment variables or cloud secret managers.
+- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`, `PBKDF2_ITERATIONS`, `ALLOW_DEMO_AUTH`) injected securely via container environment variables or cloud secret managers.
 

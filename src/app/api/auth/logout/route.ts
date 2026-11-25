@@ -1,13 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
 import { destroySession, SESSION_COOKIE_NAME } from "@/lib/auth/session-manager";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
-    const cookie = request.cookies.get(SESSION_COOKIE_NAME);
-    if (cookie?.value) {
-      destroySession(cookie.value);
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    let token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+    if (!token) {
+      const authHeader = request.headers.get("authorization");
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        token = authHeader.substring(7).trim();
+      }
+    }
+
+    if (token) {
+      destroySession(token);
     }
 
     const response = NextResponse.json(

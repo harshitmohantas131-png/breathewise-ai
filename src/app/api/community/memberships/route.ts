@@ -4,8 +4,10 @@ import { ensureDatabaseMigrated } from "@/lib/db/migrations";
 import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
 import { AssignMembershipRoleSchema } from "@/lib/validation/community-persistence-schema";
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function GET(request: NextRequest) {
@@ -14,6 +16,14 @@ export async function GET(request: NextRequest) {
     const rate = campaignRateLimiter.check(clientIp);
     if (!rate.allowed) {
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
+    }
+
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
 
     const sessionContext = getSessionFromRequest(request);
@@ -70,6 +80,14 @@ export async function POST(request: NextRequest) {
     const rate = campaignRateLimiter.check(clientIp);
     if (!rate.allowed) {
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
+    }
+
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
 
     const sessionContext = getSessionFromRequest(request);

@@ -4,8 +4,10 @@ import { campaignRepository } from "@/lib/community/campaign-repository";
 import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
 import { CreateActivitySchema } from "@/lib/validation/community-persistence-schema";
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function GET(
@@ -48,6 +50,14 @@ export async function POST(
       return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const { campaignId } = params;
     const campaign = campaignRepository.getById(campaignId);
     if (!campaign) {
@@ -56,15 +66,24 @@ export async function POST(
 
     // RBAC: Requires at least ORGANIZER role
     const sessionContext = getSessionFromRequest(request);
-    const createdBy = sessionContext?.user.id || "user-rwa-owner";
-    if (sessionContext) {
-      try {
-        verifyCommunityAccess(sessionContext.user.id, campaign.communityId, "organizer");
-      } catch (authErr: unknown) {
-        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
-        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
-      }
+    if (!sessionContext) {
+      return NextResponse.json(
+        { error: "Authentication required to create a campaign activity.", code: "UNAUTHORIZED" },
+        { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
+
+    try {
+      verifyCommunityAccess(sessionContext.user.id, campaign.communityId, "organizer");
+    } catch (authErr: unknown) {
+      const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+      return NextResponse.json(
+        { error: msg, code: "FORBIDDEN" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
+    const createdBy = sessionContext.user.id;
 
     const rawBody = await request.text();
     if (Buffer.byteLength(rawBody, "utf8") > MAX_PAYLOAD_BYTES) {

@@ -14,8 +14,10 @@ import {
 import { campaignRepository, PERSISTENCE_DISCLOSURE } from "@/lib/community/campaign-repository";
 import { getStorageMode } from "@/lib/db/connection";
 import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
+import { validateCsrfOrigin } from "@/lib/security/csrf";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
@@ -190,6 +192,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     const sessionContext = getSessionFromRequest(request);
     const communityId =
       (typeof jsonBody === "object" && jsonBody !== null && "communityId" in jsonBody
@@ -204,16 +214,21 @@ export async function POST(request: NextRequest) {
         verifyCommunityAccess(sessionContext.user.id, communityId, "organizer");
       } catch (authErr: unknown) {
         const msg = authErr instanceof Error ? authErr.message : "Forbidden";
-        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
+        return NextResponse.json(
+          { error: msg, code: "FORBIDDEN" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
       }
     }
 
-    // Persist in repository and mirror to store
-    const createdPersistent = campaignRepository.create({
-      ...parsed.data,
-      communityId,
-      createdBy: sessionContext?.user.id || "user-rwa-owner",
-    });
+    let createdPersistent = null;
+    if (sessionContext) {
+      createdPersistent = campaignRepository.create({
+        ...parsed.data,
+        communityId,
+        createdBy: sessionContext.user.id,
+      });
+    }
 
     const createdStore = campaignStore.create(parsed.data);
 
@@ -221,8 +236,8 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         campaign: createdPersistent || createdStore,
-        storageMode: getStorageMode(),
-        persistenceDisclosure: PERSISTENCE_DISCLOSURE,
+        storageMode: sessionContext ? getStorageMode() : "in_memory_demo",
+        persistenceDisclosure: sessionContext ? PERSISTENCE_DISCLOSURE : IN_MEMORY_PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {
@@ -357,24 +372,27 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const sessionContext = getSessionFromRequest(request);
-    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
-
-    if (sessionContext && existingRepo) {
-      try {
-        verifyCommunityAccess(sessionContext.user.id, existingRepo.communityId, "organizer");
-      } catch (authErr: unknown) {
-        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
-        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
-      }
+    const csrfCheck = validateCsrfOrigin(request);
+    if (!csrfCheck.valid) {
+      return NextResponse.json(
+        { error: csrfCheck.reason || "CSRF origin validation failed.", code: "CSRF_ORIGIN_MISMATCH" },
+        { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
     }
 
+    const sessionContext = getSessionFromRequest(request);
+
     let updatedRepo = null;
-    if (existingRepo) {
+    if (existingRepo && sessionContext) {
       try {
-        updatedRepo = campaignRepository.updateStatus(parsed.data.id, parsed.data.status, parsed.data.notes, actingUserId);
-      } catch {
-        // Fall back to store if repository update fails
+        verifyCommunityAccess(sessionContext.user.id, existingRepo.communityId, "organizer");
+        updatedRepo = campaignRepository.updateStatus(parsed.data.id, parsed.data.status, parsed.data.notes, sessionContext.user.id);
+      } catch (authErr: unknown) {
+        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+        return NextResponse.json(
+          { error: msg, code: "FORBIDDEN" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
       }
     }
 
@@ -400,8 +418,8 @@ export async function PATCH(request: NextRequest) {
       {
         success: true,
         campaign: updated,
-        storageMode: getStorageMode(),
-        persistenceDisclosure: PERSISTENCE_DISCLOSURE,
+        storageMode: updatedRepo ? getStorageMode() : "in_memory_demo",
+        persistenceDisclosure: updatedRepo ? PERSISTENCE_DISCLOSURE : IN_MEMORY_PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {

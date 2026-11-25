@@ -169,6 +169,15 @@ export function destroySession(rawToken: string): void {
 }
 
 /**
+ * Revokes all active sessions for a specified user (used for security incidents or credential resets).
+ */
+export function revokeAllUserSessions(userId: string): void {
+  ensureDatabaseMigrated();
+  const db = getDb();
+  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+}
+
+/**
  * Verifies that a user has membership in the target community and meets the minimum role.
  * Throws an authorization error if unauthorized, protecting against cross-community access.
  */

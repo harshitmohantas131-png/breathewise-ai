@@ -203,3 +203,9 @@ export const campaignRateLimiter = new InMemoryRateLimiter({
   maxRequests: 30,
   windowMs: 60_000,
 });
+
+// Dedicated singleton instance for authentication endpoints: 10 requests per 60 seconds per IP (brute-force defense)
+export const authRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 10,
+  windowMs: 60_000,
+});

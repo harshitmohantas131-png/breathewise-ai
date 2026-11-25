@@ -95,7 +95,7 @@ describe("Level 8.0: Persistent Community Campaign & Participation Intelligence"
     it("hashes and verifies passwords securely using PBKDF2 and salt", () => {
       const { hash, salt } = hashPassword("SecurePass2026!");
       expect(hash).toHaveLength(128); // 64 bytes hex
-      expect(salt).toHaveLength(32);  // 16 bytes hex
+      expect(salt).toHaveLength(64);  // 32 bytes hex (256-bit cryptographic entropy)
 
       expect(verifyPassword("SecurePass2026!", hash, salt)).toBe(true);
       expect(verifyPassword("WrongPassword", hash, salt)).toBe(false);
