@@ -191,3 +191,15 @@ export const communityRateLimiter = new InMemoryRateLimiter({
   maxRequests: 30,
   windowMs: 60_000,
 });
+
+// Dedicated singleton instance for community action plan advisor: 20 requests per 60 seconds per IP
+export const communityActionRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 20,
+  windowMs: 60_000,
+});
+
+// Dedicated singleton instance for community campaign manager: 30 requests per 60 seconds per IP
+export const campaignRateLimiter = new InMemoryRateLimiter({
+  maxRequests: 30,
+  windowMs: 60_000,
+});

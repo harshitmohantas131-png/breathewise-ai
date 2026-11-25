@@ -9,6 +9,7 @@ import {
   Home,
   Leaf,
   Users,
+  Megaphone,
   Settings,
   LucideIcon,
 } from "lucide-react";
@@ -22,6 +23,7 @@ const iconMap: Record<string, LucideIcon> = {
   Home,
   Leaf,
   Users,
+  Megaphone,
   Settings,
 };
 

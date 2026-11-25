@@ -52,6 +52,12 @@ export const siteConfig = {
       description: "Community monitoring network, localized exposure, and neighborhood comparisons.",
     },
     {
+      title: "Community Actions",
+      href: "/community-actions",
+      iconName: "Megaphone",
+      description: "Community pollution response, collective action plans, and local sustainability campaigns.",
+    },
+    {
       title: "Settings",
       href: "/settings",
       iconName: "Settings",

@@ -444,7 +444,57 @@ Level 6.0 & 6.0.1 establish a community-oriented air-quality intelligence founda
 
 ---
 
-## 12. Quality Baseline & Verification Scripts
+## 12. Community Action & Pollution Response Intelligence (Level 7.0 Implementation)
+
+Level 7.0 transforms BreatheWiseAI from an observation platform into an actionable, context-aware community pollution-response assistant. It empowers individuals, Resident Welfare Associations (RWAs), educational institutions, and workplaces to navigate episodic smog crises and coordinate long-term local sustainability initiatives.
+
+### Key Architecture & Capabilities:
+- **Curated Community Action Library (`src/lib/community/action-library.ts`):**
+  - 16 evidence-based actions across 4 core categories:
+    - **Transportation (4 actions):** Public transit modal shifts, school/office carpooling pools, anti-idling drop-off zones, and EV fleet transitions.
+    - **Household Energy (4 actions):** Solar rooftop micro-generation, community energy audits, smart thermal zoning, and responsible diesel generator protocols.
+    - **Waste Management (4 actions):** Decentralized composting systems, anti-open-burning monitoring, packaging reduction, and e-waste collection.
+    - **Indoor Air Protection (4 actions):** School/office air filtration, clean air community sanctuaries, scheduled ventilation protocols, and aerosol source control.
+  - Granular participant group tagging (`individual`, `household`, `rwa`, `educational_institution`, `workplace`, `local_business`).
+  - Realistic implementation steps, difficulty ratings, and verifiable institutional citations (CEA Version 22.0, ARAI, BEE India, DMRC, MoEFCC, WHO).
+- **Multi-Standard Pollution Response Classification (`src/lib/community/pollution-response.ts`):**
+  - Deterministic evaluation engine mapping ambient observations into standardized operational response tiers:
+    - `baseline`: AQI ≤ 100 (CPCB/EPA) or Tier 1–2 (OpenWeather) — focus on continuous stewardship and clean transit.
+    - `advisory`: AQI 101–200 (CPCB/EPA) or Tier 3 (OpenWeather) — sensitive group notifications, voluntary transit pooling.
+    - `alert`: AQI 201–300 (CPCB/EPA) or Tier 4 (OpenWeather) — curtailed outdoor school activities, industrial/diesel generator audits.
+    - `emergency_response`: AQI > 300 (CPCB/EPA) or Tier 5 (OpenWeather) — urgent exposure reduction, indoor sanctuary activation, strict diesel restrictions, and zero outdoor athletic exposure.
+  - Independent scale compatibility: safely handles Indian CPCB NAQI (0–500), US EPA AQI (0–500), and OpenWeather ordinal index (1–5).
+  - Data quality handling: explicit confidence scoring, staleness penalties (>60 min), and degradation fallbacks when telemetry is missing.
+  - Clear statutory disclaimer affirming advice is guidance and does not replace statutory environmental directives (GRAP, CPCB, DPCC).
+- **Deterministic Action Planner (`src/lib/community/action-planner.ts`):**
+  - Context-aware action ranking combining emergency priority matching, target group relevance, difficulty weights, and season/pollutant alignment.
+  - Safe, predictable fallback guarantees offline functionality without API dependency.
+- **Server-Side Gemini Community Advisor (`/api/community/action-plan` & `src/lib/ai/community-advisor.ts`):**
+  - Powered by `gemini-3.8-flash` via `@google/genai` with strict OpenAPI schema validation.
+  - Anti-hallucination and anti-injection guards: rejects prompt injection patterns, verifies geographic grounding, and strictly rejects unsupported claims that personal or community actions directly alter regional ambient AQI or eliminate urban smog.
+  - Server-only execution boundary (`import "server-only"`).
+  - Robust deterministic fallback when API keys are absent or requests fail.
+- **Community Campaign Planner & Impact Engine (`/api/community/campaigns` & `src/lib/community/campaign-manager.ts`):**
+  - In-memory campaign store supporting status workflows (`planning` → `active` → `completed` / `paused`).
+  - Strict deduplication of selected action IDs to prevent double-counting.
+  - Deterministic environmental impact potential calculator:
+    - Quantifies collective avoided Scope 1/2 operational $\text{CO}_2$ (kg/month) and Scope 3 lifecycle packaging $\text{CO}_2\text{e}$ (kg/month).
+    - Boundary separation: direct combustion $\text{CO}_2$ is never aggregated with lifecycle $\text{CO}_2\text{e}$ without explicit disclosure.
+    - Honest verification disclosure: all estimates explicitly flag `isIndependentlyVerified: false`.
+- **Community Action Hub UI (`/community-actions`):**
+  - Dedicated App Router page (`src/app/community-actions/page.tsx`).
+  - 3 interactive tabs:
+    1. **Action Catalog:** Filter by category, participant group, and difficulty, with search and detailed drawer view.
+    2. **AI Pollution Advisor:** Real-time location selector, current telemetry badge, response tier banner, and personalized advice.
+    3. **Campaign Planner:** Multi-action campaign builder with participant count scaling, timeline configuration, and live impact estimator.
+- **Security & Quality Gates:**
+  - 32 KB payload limit (returns 413 `PAYLOAD_TOO_LARGE`).
+  - Token-bucket rate limiting (20 req/min for `/api/community/action-plan`, 30 req/min for `/api/community/campaigns`).
+  - Zero live API key requirement for testing.
+
+---
+
+## 13. Quality Baseline & Verification Scripts
 
 ```bash
 # Type checking (TypeScript Strict Mode)
@@ -453,7 +503,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 351 tests across 33 suites)
+# Unit & Integration Tests (Vitest - 402 tests across 38 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages)
@@ -462,7 +512,7 @@ npm run build
 
 ---
 
-## 13. Current Status & Next Steps
+## 14. Current Status & Next Steps
 
 - **Completed:** Level 0 (Foundation Architecture, Design System Tokens, Security Guardrails, Configuration, Baseline Tests).
 - **Completed:** Level 0.1 (Architecture Audit, `server-only` Package Boundary, CPCB/EPA/OpenWeather Scale Integrity).
@@ -482,6 +532,7 @@ npm run build
 - **Completed:** Level 5.5.1 (Final Factor Integrity: material-factor matching validation, custom mass constraints [0–1000g], 323 tests passing across 30 suites).
 - **Completed:** Level 6.0 (Community Air Quality Intelligence Foundation: strict monitoring classifications, data freshness engine, curated NCR location registry, deterministic neighborhood comparison engine, 32KB payload and 30 req/min rate-limited API route `/api/community/air-quality` with partial failure resilience, dedicated `/community-insights` page with interactive Leaflet map, split/map/table views, and scientific guardrails against false citywide aggregation or neighborhood safety rankings; 348 tests passing across 33 suites).
 - **Completed:** Level 6.0.1 (Community Data Provenance & Comparison Integrity Audit: removed unsupported CAMS attribution, 0.25° spatial grid claims, and hourly reanalysis assertions, representing them as "Undisclosed by provider"; renamed curated entries as application-selected reference points without implying entire neighborhood representation; enforced OpenWeather ordinal 1–5 AQI rules prohibiting percentage differences, treating as continuous 0–500, or calculating cross-scale deltas; suppressed misleading deltas for incompatible measurement methodologies; enabled independent pollutant concentration comparisons; 351 tests passing across 33 suites).
-- **Status:** Level 6.0.1 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 6.1.
+- **Completed:** Level 7.0 (Community Action & Pollution Response Intelligence: curated 16-action community library across 4 categories, deterministic pollution response classification with CPCB/EPA/OpenWeather scale support, Gemini 3.8 Flash community advisor with anti-hallucination and prompt injection defense, campaign impact planner with Scope 1/2 vs 3 boundary separation, responsive UI shell at `/community-actions`, 402 tests passing across 38 suites).
+- **Status:** Level 7.0 Completed and fully verified. STRICT SCOPE STOP: Do not begin Level 7.1.
 
 
