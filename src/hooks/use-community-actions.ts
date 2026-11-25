@@ -10,6 +10,7 @@ import {
   PollutionResponseClassification,
 } from "@/types/community-action";
 import { CommunityLocation, CommunityObservation } from "@/types/community";
+import { CommunityRole, StorageMode, AuthUserContext } from "@/types/community-persistence";
 import { classifyPollutionResponse } from "@/lib/community/pollution-response";
 import {
   recommendCommunityActions,
@@ -34,10 +35,62 @@ export function useCommunityActions() {
   const [isGeneratingPlan, setIsGeneratingPlan] = useState<boolean>(false);
   const [planError, setPlanError] = useState<string | null>(null);
 
-  // Community Campaigns
+  // Community Campaigns & Persistence
   const [campaigns, setCampaigns] = useState<CommunityCampaign[]>([]);
   const [isLoadingCampaigns, setIsLoadingCampaigns] = useState<boolean>(true);
   const [campaignError, setCampaignError] = useState<string | null>(null);
+  const [storageMode, setStorageMode] = useState<StorageMode>("durable_sqlite");
+
+  // Auth & RBAC State
+  const [userRole, setUserRole] = useState<CommunityRole>("owner");
+  const [currentUserId, setCurrentUserId] = useState<string>("user-rwa-owner");
+  const [currentUserName, setCurrentUserName] = useState<string>("Priya Sharma");
+  const [activeCommunityId, setActiveCommunityId] = useState<string>("comm-anand-vihar");
+  const [activeCommunityName, setActiveCommunityName] = useState<string>("Anand Vihar Clean Air Alliance");
+  const [isSwitchingPersona, setIsSwitchingPersona] = useState<boolean>(false);
+
+  // Load Session Context
+  const loadSession = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me");
+      if (res.ok) {
+        const data = await res.json();
+        if (data.authenticated && data.user) {
+          setUserRole(data.role);
+          setCurrentUserId(data.user.id);
+          setCurrentUserName(data.user.displayName);
+          if (data.activeCommunity) {
+            setActiveCommunityId(data.activeCommunity.id);
+            setActiveCommunityName(data.activeCommunity.name);
+          }
+        }
+      }
+    } catch {
+      // Ignore session fetch errors
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+
+  const switchPersona = useCallback(async (role: CommunityRole) => {
+    setIsSwitchingPersona(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ demoPersona: role }),
+      });
+      if (res.ok) {
+        await loadSession();
+      }
+    } catch (err) {
+      console.error("Error switching persona:", err);
+    } finally {
+      setIsSwitchingPersona(false);
+    }
+  }, [loadSession]);
 
   // 1. Fetch available locations and initial observations
   useEffect(() => {
@@ -101,6 +154,9 @@ export function useCommunityActions() {
       const res = await fetch("/api/community/campaigns");
       if (res.ok) {
         const data = await res.json();
+        if (data.storageMode) {
+          setStorageMode(data.storageMode);
+        }
         if (data.campaigns && Array.isArray(data.campaigns)) {
           setCampaigns(data.campaigns);
           try {
@@ -291,5 +347,13 @@ export function useCommunityActions() {
     createCampaign,
     updateCampaignStatus,
     reloadCampaigns: loadCampaigns,
+    userRole,
+    currentUserId,
+    currentUserName,
+    activeCommunityId,
+    activeCommunityName,
+    storageMode,
+    switchPersona,
+    isSwitchingPersona,
   };
 }

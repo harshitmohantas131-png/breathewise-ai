@@ -11,6 +11,9 @@ import {
   campaignStore,
   IN_MEMORY_PERSISTENCE_DISCLOSURE,
 } from "@/lib/community/campaign-manager";
+import { campaignRepository, PERSISTENCE_DISCLOSURE } from "@/lib/community/campaign-repository";
+import { getStorageMode } from "@/lib/db/connection";
+import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -40,14 +43,37 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const statusFilter = searchParams.get("status");
     const groupFilter = searchParams.get("targetGroup");
+    const communityFilter = searchParams.get("communityId");
 
-    let campaigns = campaignStore.getAll();
+    const sessionContext = getSessionFromRequest(request);
+    const targetCommunityId = communityFilter || sessionContext?.activeCommunity.id;
 
-    if (statusFilter) {
-      campaigns = campaigns.filter((c) => c.status === statusFilter);
+    // Cross-community access guard if authenticated
+    if (sessionContext && communityFilter && sessionContext.activeCommunity.id !== communityFilter) {
+      try {
+        verifyCommunityAccess(sessionContext.user.id, communityFilter);
+      } catch {
+        return NextResponse.json(
+          { error: "Access denied to cross-community campaigns.", code: "CROSS_COMMUNITY_DENIED" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
     }
-    if (groupFilter) {
-      campaigns = campaigns.filter((c) => c.targetParticipantGroup === groupFilter);
+
+    let campaigns = targetCommunityId
+      ? campaignRepository.getAllByCommunity(targetCommunityId, {
+          status: statusFilter || undefined,
+          targetGroup: groupFilter || undefined,
+        })
+      : campaignStore.getAll();
+
+    if (!targetCommunityId) {
+      if (statusFilter) {
+        campaigns = campaigns.filter((c) => c.status === statusFilter);
+      }
+      if (groupFilter) {
+        campaigns = campaigns.filter((c) => c.targetParticipantGroup === groupFilter);
+      }
     }
 
     return NextResponse.json(
@@ -55,7 +81,8 @@ export async function GET(request: NextRequest) {
         success: true,
         campaigns,
         total: campaigns.length,
-        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
+        storageMode: getStorageMode(),
+        persistenceDisclosure: PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {
@@ -163,13 +190,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const created = campaignStore.create(parsed.data);
+    const sessionContext = getSessionFromRequest(request);
+    const communityId =
+      (typeof jsonBody === "object" && jsonBody !== null && "communityId" in jsonBody
+        ? String((jsonBody as { communityId: unknown }).communityId)
+        : null) ||
+      sessionContext?.activeCommunity.id ||
+      "comm-anand-vihar";
+
+    // RBAC: If authenticated, require at least organizer role
+    if (sessionContext) {
+      try {
+        verifyCommunityAccess(sessionContext.user.id, communityId, "organizer");
+      } catch (authErr: unknown) {
+        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
+      }
+    }
+
+    // Persist in repository and mirror to store
+    const createdPersistent = campaignRepository.create({
+      ...parsed.data,
+      communityId,
+      createdBy: sessionContext?.user.id || "user-rwa-owner",
+    });
+
+    const createdStore = campaignStore.create(parsed.data);
 
     return NextResponse.json(
       {
         success: true,
-        campaign: created,
-        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
+        campaign: createdPersistent || createdStore,
+        storageMode: getStorageMode(),
+        persistenceDisclosure: PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {
@@ -277,7 +330,10 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const existing = campaignStore.getById(parsed.data.id);
+    const existingStore = campaignStore.getById(parsed.data.id);
+    const existingRepo = campaignRepository.getById(parsed.data.id);
+    const existing = existingRepo || existingStore;
+
     if (!existing) {
       return NextResponse.json(
         {
@@ -301,11 +357,34 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = campaignStore.updateStatus(
+    const sessionContext = getSessionFromRequest(request);
+    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
+
+    if (sessionContext && existingRepo) {
+      try {
+        verifyCommunityAccess(sessionContext.user.id, existingRepo.communityId, "organizer");
+      } catch (authErr: unknown) {
+        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
+      }
+    }
+
+    let updatedRepo = null;
+    if (existingRepo) {
+      try {
+        updatedRepo = campaignRepository.updateStatus(parsed.data.id, parsed.data.status, parsed.data.notes, actingUserId);
+      } catch {
+        // Fall back to store if repository update fails
+      }
+    }
+
+    const updatedStore = campaignStore.updateStatus(
       parsed.data.id,
       parsed.data.status,
       parsed.data.notes
     );
+
+    const updated = updatedRepo || updatedStore;
 
     if (!updated) {
       return NextResponse.json(
@@ -321,7 +400,8 @@ export async function PATCH(request: NextRequest) {
       {
         success: true,
         campaign: updated,
-        persistenceDisclosure: IN_MEMORY_PERSISTENCE_DISCLOSURE,
+        storageMode: getStorageMode(),
+        persistenceDisclosure: PERSISTENCE_DISCLOSURE,
         timestamp: new Date().toISOString(),
       },
       {

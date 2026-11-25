@@ -9,8 +9,14 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  webpack: (config) => {
+  experimental: {
+    serverComponentsExternalPackages: ["node:sqlite"],
+  },
+  webpack: (config, { isServer }) => {
     config.cache = false;
+    if (isServer) {
+      config.externals = [...(config.externals || []), "node:sqlite"];
+    }
     return config;
   },
 };

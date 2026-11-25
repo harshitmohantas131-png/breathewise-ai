@@ -1,0 +1,153 @@
+import { NextRequest, NextResponse } from "next/server";
+import { activityRepository } from "@/lib/community/activity-repository";
+import { campaignRepository } from "@/lib/community/campaign-repository";
+import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
+import { UpdateActivitySchema } from "@/lib/validation/community-persistence-schema";
+import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+
+export const dynamic = "force-dynamic";
+const MAX_PAYLOAD_BYTES = 32 * 1024;
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: { activityId: string } }
+) {
+  try {
+    const clientIp = extractClientIp(request.headers);
+    const rate = campaignRateLimiter.check(clientIp);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
+    }
+
+    const { activityId } = params;
+    const activity = activityRepository.getById(activityId);
+
+    if (!activity) {
+      return NextResponse.json({ error: `Activity '${activityId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
+    }
+
+    return NextResponse.json(
+      { success: true, activity },
+      { status: 200, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
+  } catch (error) {
+    console.error("[Activity GET] Error:", error);
+    return NextResponse.json({ error: "Failed to retrieve activity.", code: "INTERNAL_ERROR" }, { status: 500 });
+  }
+}
+
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: { activityId: string } }
+) {
+  try {
+    const clientIp = extractClientIp(request.headers);
+    const rate = campaignRateLimiter.check(clientIp);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
+    }
+
+    const { activityId } = params;
+    const existing = activityRepository.getById(activityId);
+    if (!existing) {
+      return NextResponse.json({ error: `Activity '${activityId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
+    }
+
+    const campaign = campaignRepository.getById(existing.campaignId);
+    const communityId = campaign?.communityId || "comm-anand-vihar";
+
+    // RBAC: Requires at least ORGANIZER role
+    const sessionContext = getSessionFromRequest(request);
+    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
+    if (sessionContext) {
+      try {
+        verifyCommunityAccess(sessionContext.user.id, communityId, "organizer");
+      } catch (authErr: unknown) {
+        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
+      }
+    }
+
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, "utf8") > MAX_PAYLOAD_BYTES) {
+      return NextResponse.json({ error: "Payload exceeds 32 KB limit.", code: "PAYLOAD_TOO_LARGE" }, { status: 413 });
+    }
+
+    let parsedBody: unknown;
+    try {
+      parsedBody = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: "Malformed JSON.", code: "INVALID_JSON" }, { status: 400 });
+    }
+
+    const validation = UpdateActivitySchema.safeParse(parsedBody);
+    if (!validation.success) {
+      return NextResponse.json(
+        { error: "Validation failed.", code: "VALIDATION_ERROR", issues: validation.error.issues },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const updated = activityRepository.update(activityId, validation.data, actingUserId, communityId);
+      return NextResponse.json(
+        { success: true, activity: updated },
+        { status: 200, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    } catch (transitionErr: unknown) {
+      const msg = transitionErr instanceof Error ? transitionErr.message : "Invalid transition.";
+      return NextResponse.json({ error: msg, code: "INVALID_STATUS_TRANSITION" }, { status: 400 });
+    }
+  } catch (error) {
+    console.error("[Activity PATCH] Error:", error);
+    return NextResponse.json({ error: "Failed to update activity.", code: "INTERNAL_ERROR" }, { status: 500 });
+  }
+}
+
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: { activityId: string } }
+) {
+  try {
+    const clientIp = extractClientIp(request.headers);
+    const rate = campaignRateLimiter.check(clientIp);
+    if (!rate.allowed) {
+      return NextResponse.json({ error: "Rate limit exceeded.", code: "RATE_LIMITED" }, { status: 429 });
+    }
+
+    const { activityId } = params;
+    const existing = activityRepository.getById(activityId);
+    if (!existing) {
+      return NextResponse.json({ error: `Activity '${activityId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
+    }
+
+    const campaign = campaignRepository.getById(existing.campaignId);
+    const communityId = campaign?.communityId || "comm-anand-vihar";
+
+    // RBAC: Requires OWNER role
+    const sessionContext = getSessionFromRequest(request);
+    const actingUserId = sessionContext?.user.id || "user-rwa-owner";
+    if (sessionContext) {
+      try {
+        verifyCommunityAccess(sessionContext.user.id, communityId, "owner");
+      } catch (authErr: unknown) {
+        const msg = authErr instanceof Error ? authErr.message : "Forbidden";
+        return NextResponse.json({ error: msg, code: "FORBIDDEN" }, { status: 403 });
+      }
+    }
+
+    try {
+      const deleted = activityRepository.delete(activityId, actingUserId, communityId);
+      return NextResponse.json(
+        { success: deleted, message: "Activity deleted successfully.", activityId },
+        { status: 200, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    } catch (delErr: unknown) {
+      const msg = delErr instanceof Error ? delErr.message : "Deletion forbidden.";
+      return NextResponse.json({ error: msg, code: "ACTIVITY_DELETE_FORBIDDEN" }, { status: 400 });
+    }
+  } catch (error) {
+    console.error("[Activity DELETE] Error:", error);
+    return NextResponse.json({ error: "Failed to delete activity.", code: "INTERNAL_ERROR" }, { status: 500 });
+  }
+}

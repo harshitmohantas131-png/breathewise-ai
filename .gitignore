@@ -53,3 +53,10 @@ Thumbs.db
 *.tsbuildinfo
 next-env.d.ts
 
+# SQLite Database
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+/data/
+

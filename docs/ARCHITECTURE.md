@@ -613,28 +613,110 @@ The response engine deterministically maps air quality observations into operati
 
 ---
 
-## 13. Testing Strategy
+## 13. Persistent Community Campaign & Participation Intelligence Architecture (Level 8.0)
+
+Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an enterprise-grade, durable relational platform supporting RWAs, schools, workplaces, and local communities with cryptographic authentication, multi-community ownership, structured activities, voluntary participation ledgers, and deterministic analytics.
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│               Community Dashboard (/community-actions)                 │
+│  [Persistence Toolbar] [Sub-Tabs: Overview | Activities | Ledger |     │
+│   Analytics | Members & Roles]                                         │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │ HTTP API Requests
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                       Secure Next.js API Routes                        │
+│  • /api/auth/login, /api/auth/me, /api/auth/logout                     │
+│  • /api/community/memberships (Owner-only role assignment)             │
+│  • /api/community/campaigns (Durable campaign CRUD)                    │
+│  • /api/community/campaigns/[id]/activities (Activity management)      │
+│  • /api/community/activities/[id] (Lifecycle state machine)            │
+│  • /api/community/participation (Voluntary ledger & deduplication)    │
+│  • /api/community/participation/[id] (Auditable correction/withdrawal) │
+│  • /api/community/analytics/[id] (Deterministic participation metrics) │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                        Server-Side Domain Layer                        │
+│  • Auth & RBAC Guard: PBKDF2/SHA-256 session tokens, role hierarchy   │
+│    (Owner > Organizer > Contributor > Viewer), cross-community barrier  │
+│  • Campaign & Activity Repositories: Finite-state lifecycle machines   │
+│  • Participation Ledger: Duplicate prevention, auditable corrections   │
+│  • Analytics Engine: Unique contributors, completion rate, trends      │
+│  • Impact Engine: Strict Scope 1/2 vs 3 separation, unverified flag    │
+└───────────────────────────────────┬────────────────────────────────────┘
+                                    │
+                                    ▼
+┌────────────────────────────────────────────────────────────────────────┐
+│                      Relational Database Layer                         │
+│  • SQLite Engine (WAL Journaling, Foreign Keys, Versioned Migrations)  │
+│  • Tables: communities, users, community_memberships, sessions,        │
+│    campaigns, activities, participations, audit_logs                   │
+│  • Indexes on status, foreign keys, timestamps, and session tokens     │
+│  • Atomic transactions for state changes and audit logging             │
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+### 13.1 Durable Relational Database & Versioned Migrations (`src/lib/db/`)
+- **Engine Selection:** Embedded SQLite with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`) and full foreign-key constraints (`PRAGMA foreign_keys = ON;`). Configurable via `DATABASE_PATH` (defaults to `data/breathewise.db`).
+- **Versioned Migrations (`src/lib/db/migrations.ts`):** Managed via `schema_migrations` table:
+  - Migration 1 (`001_initial_relational_schema`): DDL for `communities`, `users`, `community_memberships`, `sessions`, `campaigns`, `activities`, `participations`, and `audit_logs` with B-tree performance indexes.
+  - Migration 2 (`002_seed_demo_communities_and_personas`): Seeds standard NCR communities (Anand Vihar Clean Air Alliance, Central Delhi Eco-Schools Network, Okhla Green Community Collective) and verifiable demo personas with PBKDF2 hashed credentials.
+- **Persistence Across Restarts:** Relational records survive server restarts and redeployments, replacing temporary memory structures while maintaining an explicit fallback indicator (`durable_sqlite` vs `in_memory_demo`).
+
+### 13.2 Cryptographic Authentication & Role-Based Access Control (`src/lib/auth/`)
+- **Session Tokens:** 256-bit cryptographically random tokens (`node:crypto.randomBytes`) hashed with SHA-256 before database storage.
+- **Password Security:** Salted PBKDF2 with HMAC-SHA-256 (10,000 iterations, 64-byte key length).
+- **Session Cookies:** HTTP-only, SameSite=Lax, secure cookies (`breathewise_session`) with 24-hour expiration.
+- **Role Hierarchy & Least Privilege:**
+  - `owner` (Weight 4): Administrative authority (delete campaigns, manage activities, assign/revoke community roles).
+  - `organizer` (Weight 3): Operational management (create/update campaigns, schedule activities, record contributions for members).
+  - `contributor` (Weight 2): Voluntary member (record own participation, submit auditable corrections).
+  - `viewer` (Weight 1): Read-only community member (view campaigns, activities, and deterministic analytics).
+- **Cross-Community Protection:** Server-side guard (`verifyCommunityAccess`) strictly validates that the authenticated user possesses an active membership in the target community before returning or modifying any community records.
+
+### 13.3 Structured Activities & Finite-State Lifecycle (`src/lib/community/activity-repository.ts`)
+- **Activity Entity:** Stable ID, parent campaign ID, community action reference (`COMMUNITY_ACTIONS`), title, operational instructions, designated role, start/end dates, target participant count, and resource requirements.
+- **Finite-State Machine:** Enforces valid lifecycle transitions (`planned` → `ongoing` → `completed` or `cancelled`). Terminal states (`completed`, `cancelled`) cannot be reopened.
+- **Deletion Safeguard:** Activities with existing participation records cannot be deleted (`ACTIVITY_DELETE_FORBIDDEN`), preserving historical audit integrity.
+
+### 13.4 Voluntary Participation Ledger (`src/lib/community/participation-repository.ts`)
+- **Duplicate Submission Guard:** Rejects identical contributions from the same user for the same activity and contribution type on the same calendar day (`DUPLICATE_CONTRIBUTION_SUBMISSION`).
+- **Auditable Correction Chains:** Rather than overwriting historical records in-place, corrections generate a new record with `is_correction: 1`, `original_record_id` reference, and documented justification notes.
+- **Verification Classifications:** Distinguishes `self_reported`, `organizer_recorded`, and `independently_verified`. Self-reported contributions are never represented as certified credits.
+- **Privacy Compliance:** Contributors may withdraw participation records (`DELETE /api/community/participation/[id]`) with auditable redaction.
+
+### 13.5 Deterministic Participation Analytics & Impact Recalculation (`src/lib/community/analytics-engine.ts`)
+- **Participation Metrics:** Accurately distinguishes total registered community members from actual unique contributors who performed >=1 action.
+- **Activity Progress:** Computes completion rate based on non-cancelled target activities.
+- **Participation Trends:** Aggregates contributions by calendar date and action type.
+- **Carbon Accounting Boundaries:** Separates Scope 1/2 operational direct combustion $\text{CO}_2$ (tailpipe, grid electricity) from Scope 3 lifecycle packaging $\text{CO}_2\text{e}$ (EPA WARM v15 PET/HDPE). Unverified status (`isIndependentlyVerified: false`) is universally enforced.
+
+---
+
+## 14. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
-   - Fast, deterministic tests verifying mathematical models (PM2.5 to AQI conversion, CADR/ACH calculations, avoided carbon emissions, electricity and waste formulas, pollution response classification, action ranking, campaign impact models).
+   - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 hashing, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
    - Executed via Vitest with coverage reporting.
-   - Comprehensive test suites covering routine schemas, diurnal aggregation, prompt-injection defense, ventilation engine, CADR calculator, indoor knowledge base, impact calculator, factor registry, action library, sustainability planner, client state, community schemas, community comparison engine, community action library, pollution response classification, community advisor, and community campaigns.
+   - 441 passing tests across 40 test suites.
 2. **Integration Testing (`tests/integration/`):**
-   - Validates that provider contracts adhere to Zod validation schemas.
-   - Tests server route handlers (`/api/air-quality/*`, `/api/assistant/chat`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`, `/api/community/air-quality`, `/api/community/action-plan`, `/api/community/campaigns`).
-   - Verifies rate limiting, payload-size limits (including PATCH 32 KB enforcement), stale telemetry evaluation, partial failure resilience, error mappings, lifecycle transitions, and server-side recalculation.
+   - Validates server route handlers (`/api/auth/*`, `/api/community/*`, `/api/air-quality/*`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
+   - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, and partial failure resilience.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
 ---
 
-## 14. Deployment Strategy
+## 15. Deployment Strategy
 
 - **Target Platform:** Cloud hosting (e.g. Google Cloud Run, Vercel, or Docker container).
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 408 passing tests across 38 suites)
+  - `npm run test` (Vitest unit and integration suites - 441 passing tests across 40 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
-- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) injected securely via container environment variables or cloud secret managers.
+- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`) injected securely via container environment variables or cloud secret managers.
 
