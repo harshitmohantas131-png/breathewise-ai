@@ -10,6 +10,7 @@ import {
   Leaf,
   Users,
   Megaphone,
+  Activity,
   Settings,
   LucideIcon,
 } from "lucide-react";
@@ -24,6 +25,7 @@ const iconMap: Record<string, LucideIcon> = {
   Leaf,
   Users,
   Megaphone,
+  Activity,
   Settings,
 };
 

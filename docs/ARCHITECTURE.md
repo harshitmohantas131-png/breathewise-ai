@@ -728,9 +728,9 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 ## 14. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
-   - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 600,000 work factor, hash migration, concurrency-safe online backup via `VACUUM INTO`, restoration integrity, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
+   - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 600,000 work factor, hash migration, concurrency-safe online backup via `VACUUM INTO`, restoration integrity, RBAC authorization, lifecycle state machines, duplicate prevention, Scope 1/2 vs 3 carbon separation, and Level 9.0 deterministic outcome evaluations with strict comparability guardrails.
    - Executed via Vitest with coverage reporting.
-   - 493 passing tests across 42 test suites.
+   - 524 passing tests across 44 test suites.
 2. **Integration Testing (`tests/integration/`):**
    - Validates server route handlers (`/api/auth/*`, `/api/community/*`, `/api/air-quality/*`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
    - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, resource-ID substitution defense, session rotation, and partial failure resilience.
@@ -752,7 +752,64 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 493 passing tests across 42 suites)
+  - `npm run test` (Vitest unit and integration suites - 524 passing tests across 44 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`, `PBKDF2_ITERATIONS`, `ALLOW_DEMO_AUTH`, `ALLOWED_HOSTS`, `TRUST_PROXY`) injected securely via container environment variables or cloud secret managers.
+
+---
+
+## 16. Level 9.0 Community Intervention Outcome Intelligence Architecture
+
+Level 9.0 transforms BreatheWiseAI from an action tracking platform into an evidence-driven community intervention evaluation system.
+
+### 16.1 Community Intervention Registry
+- **Relational Entity:** `community_interventions` table linked to parent campaigns and communities.
+- **Intervention Categories (6 categories):**
+  1. `low_emission_transportation`
+  2. `community_energy_conservation`
+  3. `waste_reduction_and_segregation`
+  4. `indoor_air_quality_improvement`
+  5. `green_space_and_vegetation`
+  6. `pollution_awareness_activities`
+- **Lifecycle State Machine:** `planned` -> `active` -> `completed` (or `cancelled`).
+- **Deletion Safeguard:** Deletion is forbidden (`INTERVENTION_DELETE_FORBIDDEN`) if recorded observations exist, preserving historical audit integrity.
+
+### 16.2 Environmental Observation Registry
+- **Relational Entity:** `environmental_observations` table supporting multi-source telemetry.
+- **Period Types:** `baseline` (pre-intervention), `during_intervention` (active phase), `post_intervention` (immediate post-phase), and `follow_up` (persistence evaluation).
+- **Measurement Scales:** `cpcb_naqi` (0–500), `us_epa_aqi` (0–500), `openweather_index` (ordinal 1–5), `raw_concentration` (µg/m³, ppm).
+- **Methodologies:** `regulatory_reference_station` (CAAQMS), `indicative_low_cost_sensor` (optical PM), `numerical_atmospheric_model` (grid reanalysis), `manual_self_reported`.
+- **Auditable Correction Chain:** When an observation value is updated, an immutable record is inserted with `is_correction = 1`, `original_record_id` reference, and documented `correction_reason`.
+
+### 16.3 Deterministic Outcome Evaluation Engine (`OutcomeEvaluationEngine`)
+The engine enforces 7 strict comparability checks before computing deltas:
+1. **Pollutant Matching:** Rejects mixed pollutants (e.g. PM2.5 vs PM10).
+2. **Measurement Scale Matching:** Prohibits comparing raw concentrations with ordinal indices or cross-scale index numbers.
+3. **Unit Matching:** Rejects unit mismatches (e.g. µg/m³ vs ppm).
+4. **Methodology Matching:** Regulatory reference stations cannot be directly evaluated against indicative sensors or numerical atmospheric models.
+5. **Geographic Consistency:** Monitoring points must share geographic reference buffers.
+6. **Chronological Sequence:** Baseline observations must temporally precede follow-up observations.
+7. **Period Validity:** Ensures cohorts contain valid period types.
+
+**Delta Calculations & Scale Guardrails:**
+- **OpenWeather Ordinal 1–5 Index:** Strictly evaluated using categorical directional tier shifts. Percentage deltas are prohibited and explicitly set to `null` to avoid mathematical distortion on non-linear ordinal scales.
+- **Continuous Physical Scales (µg/m³):** Computes absolute delta and percentage change, applying a $\pm 5.0\%$ buffer to filter out normal background meteorological noise.
+- **Evidence Quality Grading:** Graded as `high`, `moderate`, `low`, or `insufficient` based on sample size and methodology.
+- **Atmospheric Confounders & Mandatory Non-Causality Disclosure:** Every assessment documents standard confounding factors (nocturnal thermal inversions, seasonal boundary-layer compression, transboundary smoke plumes, traffic diversions, relative humidity hygroscopic growth) and includes an explicit non-causality disclaimer.
+
+### 16.4 Evidence-Based Community Recommendations (`InterventionRecommendationEngine`)
+Generates tailored, deterministic guidance:
+- Actionable operational recommendations based on evaluation status and intervention category.
+- Transparent non-causality advisory notices emphasizing that community actions mitigate localized exposure without claiming citywide airshed reversal.
+
+### 16.5 Database Migration 4 & Relational Schema
+- Migration `004_community_interventions_and_outcome_intelligence` provisions:
+  - `community_interventions`
+  - `environmental_observations`
+  - `intervention_outcome_assessments`
+  - 10 query optimization indexes (`idx_interventions_campaign`, `idx_interventions_community`, `idx_interventions_status`, `idx_interventions_category`, `idx_observations_intervention`, `idx_observations_community`, `idx_observations_period`, `idx_observations_pollutant`, `idx_assessments_intervention`, `idx_assessments_community`).
+- Seeds verified benchmark interventions:
+  - Anand Vihar Winter Night Vigilance & Anti-Burning Patrols (`comm-anand-vihar`)
+  - Central Delhi School Gate Zero-Idling Zone (`comm-delhi-central`)
+
 

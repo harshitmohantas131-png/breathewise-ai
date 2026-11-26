@@ -58,6 +58,12 @@ export const siteConfig = {
       description: "Community pollution response, collective action plans, and local sustainability campaigns.",
     },
     {
+      title: "Intervention Outcomes",
+      href: "/community-outcomes",
+      iconName: "Activity",
+      description: "Evidence-driven evaluation of community clean-air interventions and outcomes.",
+    },
+    {
       title: "Settings",
       href: "/settings",
       iconName: "Settings",

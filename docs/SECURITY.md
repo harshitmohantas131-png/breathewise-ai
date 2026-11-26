@@ -189,9 +189,9 @@ To guarantee database recovery without risk of data loss or contamination:
 
 ## 8. Authoritative API Route Inventory
 
-BreatheWiseAI maintains exactly **20 API routes**. Every route explicitly declares `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"` to guarantee compatibility with Node.js native runtime features.
+BreatheWiseAI maintains exactly **26 API routes**. Every route explicitly declares `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"` to guarantee compatibility with Node.js native runtime features.
 
-### 8.1 Direct SQLite Access Routes (11 routes)
+### 8.1 Direct SQLite Access Routes (17 routes)
 1. `/api/auth/login` (`users`, `sessions`, `community_memberships`)
 2. `/api/auth/logout` (`sessions`)
 3. `/api/auth/me` (`sessions`, `users`, `community_memberships`)
@@ -203,23 +203,46 @@ BreatheWiseAI maintains exactly **20 API routes**. Every route explicitly declar
 9. `/api/community/analytics/[campaignId]` (`campaigns`, `participations`, `activities`, `sessions`)
 10. `/api/community/participation` (`participations`, `campaigns`, `activities`, `sessions`)
 11. `/api/community/participation/[recordId]` (`participations`, `campaigns`, `sessions`)
+12. `/api/community/interventions` (`community_interventions`, `sessions`, `communities`)
+13. `/api/community/interventions/[interventionId]` (`community_interventions`, `sessions`, `communities`)
+14. `/api/community/interventions/[interventionId]/observations` (`environmental_observations`, `community_interventions`, `sessions`)
+15. `/api/community/observations/[observationId]` (`environmental_observations`, `sessions`, `audit_logs`)
+16. `/api/community/interventions/[interventionId]/outcomes` (`intervention_outcome_assessments`, `community_interventions`, `sessions`)
+17. `/api/community/interventions/[interventionId]/evaluate` (`intervention_outcome_assessments`, `environmental_observations`, `community_interventions`, `sessions`)
 
 ### 8.2 Community Non-SQLite Routes (2 routes)
-12. `/api/community/air-quality` (OpenWeather provider, location resolver, in-memory cache)
-13. `/api/community/action-plan` (Google Gemini AI, deterministic action library)
+18. `/api/community/air-quality` (OpenWeather provider, location resolver, in-memory cache)
+19. `/api/community/action-plan` (Google Gemini AI, deterministic action library)
 
 ### 8.3 Core Application Routes (7 routes)
-14. `/api/air-quality/current` (OpenWeather real-time telemetry)
-15. `/api/air-quality/forecast` (OpenWeather forecast telemetry)
-16. `/api/assistant/chat` (Google Gemini assistant)
-17. `/api/daily-routine` (Routine optimization engine)
-18. `/api/health` (Health and environment status)
-19. `/api/indoor-air` (Ventilation decision engine)
-20. `/api/sustainable-impact` (Emission factor calculation engine)
+20. `/api/air-quality/current` (OpenWeather real-time telemetry)
+21. `/api/air-quality/forecast` (OpenWeather forecast telemetry)
+22. `/api/assistant/chat` (Google Gemini assistant)
+23. `/api/daily-routine` (Routine optimization engine)
+24. `/api/health` (Health and environment status)
+25. `/api/indoor-air` (Ventilation decision engine)
+26. `/api/sustainable-impact` (Emission factor calculation engine)
 
 ---
 
-## 9. Deployment Storage Guarantees
+## 9. Level 9.0 Role-Based Access Control (RBAC) & Integrity Matrix
+
+| Endpoint | Method | Owner | Organizer | Contributor | Viewer | Unauthenticated | Guardrails & Data Integrity |
+|---|---|:---:|:---:|:---:|:---:|:---:|---|
+| `/api/community/interventions` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Community membership check; cross-community isolation (403 `CROSS_COMMUNITY_DENIED`) |
+| `/api/community/interventions` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Zod schema validation; CSRF verification; 32KB payload check |
+| `/api/community/interventions/[id]` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | 404 for missing IDs; cross-community isolation |
+| `/api/community/interventions/[id]` | PATCH | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Audit logging with actor ID; status transition constraints |
+| `/api/community/interventions/[id]` | DELETE | Allowed | Denied (403) | Denied (403) | Denied (403) | Denied (401) | **Deletion Safeguard:** Rejects deletion if observations exist (400 `INTERVENTION_DELETE_FORBIDDEN`) |
+| `/api/community/interventions/[id]/observations` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Filterable by period type and pollutant |
+| `/api/community/interventions/[id]/observations` | POST | Allowed | Allowed | Allowed | Denied (403) | Denied (401) | Viewer role is read-only; records actor ID; CSRF validation |
+| `/api/community/observations/[id]` | PATCH | Allowed | Allowed | Owner Only* | Denied (403) | Denied (401) | **Correction Audit Trail:** Contributor can only correct own observations; creates immutable correction record pointing to original |
+| `/api/community/interventions/[id]/outcomes` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Returns chronological evaluations and deterministic recommendations |
+| `/api/community/interventions/[id]/evaluate` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Runs 7 strict comparability checks; suppresses ordinal index percentage deltas; requires non-causality disclaimer |
+
+---
+
+## 10. Deployment Storage Guarantees
 
 ### 9.1 Single-Node Persistent Deployments (Fully Supported)
 - **Target Environments:** Dedicated Linux/Windows virtual machines (Google Compute Engine, AWS EC2), persistent Docker containers, or container platforms with persistent network storage (Google Cloud Run with mounted persistent volume / persistent disk).

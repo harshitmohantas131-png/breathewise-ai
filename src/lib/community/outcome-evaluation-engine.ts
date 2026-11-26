@@ -1,0 +1,359 @@
+import {
+  CommunityIntervention,
+  EnvironmentalObservation,
+  InterventionOutcomeAssessment,
+  ComparabilityCheckResult,
+  ObservationSummary,
+  NumericalDelta,
+  EvaluationStatus,
+  DirectionalChange,
+  EvidenceQuality,
+} from "@/types/community-intervention";
+
+export const CAUSALITY_DISCLAIMER =
+  "CRITICAL NON-CAUSALITY NOTICE: Observed environmental changes cannot independently establish that the community intervention caused those changes. Ambient air quality in urban airsheds is dominated by regional meteorological conditions, atmospheric boundary-layer dynamics, and transboundary emission transport. BreatheWiseAI evaluates observed temporal correlations and evidence quality only; it does not claim intervention causality.";
+
+export const STANDARD_CONFOUNDING_FACTORS = [
+  "Atmospheric boundary-layer compression and seasonal nocturnal thermal inversion trapping particulates.",
+  "Regional transboundary biomass and agricultural residue burning transport across the NCR airshed.",
+  "Surface wind velocity and direction shifts altering localized dispersion and ventilation rates.",
+  "Urban arterial traffic diversions, construction dust suppression, or unrelated municipal policy measures.",
+  "Ambient relative humidity variations inducing hygroscopic growth in optical particle counter sensors.",
+];
+
+export class OutcomeEvaluationEngine {
+  public static evaluate(params: {
+    intervention?: CommunityIntervention;
+    interventionId?: string;
+    communityId?: string;
+    baselineObservations: EnvironmentalObservation[];
+    followUpObservations: EnvironmentalObservation[];
+    comparisonMethodology?: string;
+    evaluatedBy: string;
+  }): InterventionOutcomeAssessment {
+    return outcomeEvaluationEngine.evaluate(params);
+  }
+
+  public static verifyComparability(
+    baseline: EnvironmentalObservation[],
+    followUp: EnvironmentalObservation[]
+  ): ComparabilityCheckResult {
+    return outcomeEvaluationEngine.verifyComparability(baseline, followUp);
+  }
+
+  /**
+   * Evaluates comparability between baseline and follow-up observation cohorts.
+   */
+  public verifyComparability(
+    baseline: EnvironmentalObservation[],
+    followUp: EnvironmentalObservation[]
+  ): ComparabilityCheckResult {
+    const reasons: string[] = [];
+
+    if (baseline.length === 0) {
+      return {
+        isComparable: false,
+        reasons: ["Missing baseline observations: At least one baseline measurement is required for comparison."],
+      };
+    }
+
+    if (followUp.length === 0) {
+      return {
+        isComparable: false,
+        reasons: ["Missing follow-up observations: At least one follow-up measurement is required for comparison."],
+      };
+    }
+
+    // 1. Check Period Types
+    const invalidBaseline = baseline.filter((b) => b.periodType !== "baseline");
+    if (invalidBaseline.length > 0) {
+      reasons.push("Baseline cohort contains observations not flagged with 'baseline' period type.");
+    }
+
+    const invalidFollowUp = followUp.filter(
+      (f) => f.periodType !== "follow_up" && f.periodType !== "post_intervention" && f.periodType !== "during_intervention"
+    );
+    if (invalidFollowUp.length > 0) {
+      reasons.push("Follow-up cohort contains observations not flagged with 'follow_up', 'during_intervention', or 'post_intervention' period type.");
+    }
+
+    // 2. Indicator / Pollutant Check
+    const basePollutants = new Set(baseline.map((b) => b.pollutant.toLowerCase()));
+    const followPollutants = new Set(followUp.map((f) => f.pollutant.toLowerCase()));
+
+    if (basePollutants.size > 1 || followPollutants.size > 1) {
+      reasons.push("Pollutant mismatch: Cohort contains mixed pollutants. Evaluations must be performed per distinct pollutant.");
+    }
+
+    const basePollutant = Array.from(basePollutants)[0];
+    const followPollutant = Array.from(followPollutants)[0];
+    if (basePollutant !== followPollutant) {
+      reasons.push(`Pollutant mismatch: Baseline evaluates '${basePollutant}' while follow-up evaluates '${followPollutant}'.`);
+    }
+
+    // 3. Measurement Scale Check
+    const baseScales = new Set(baseline.map((b) => b.originalScale));
+    const followScales = new Set(followUp.map((f) => f.originalScale));
+    const baseScale = Array.from(baseScales)[0];
+    const followScale = Array.from(followScales)[0];
+
+    if (baseScale !== followScale) {
+      reasons.push(`Scale mismatch: Baseline uses '${baseScale}' while follow-up uses '${followScale}'. Scales cannot be converted or compared as interchangeable.`);
+    }
+
+    // 4. Units Check
+    const baseUnits = new Set(baseline.map((b) => b.originalUnit.toLowerCase()));
+    const followUnits = new Set(followUp.map((f) => f.originalUnit.toLowerCase()));
+    const baseUnit = Array.from(baseUnits)[0];
+    const followUnit = Array.from(followUnits)[0];
+
+    if (baseUnit !== followUnit) {
+      reasons.push(`Unit mismatch: Baseline measured in '${baseUnit}' while follow-up measured in '${followUnit}'.`);
+    }
+
+    // 5. Methodology Check
+    const baseMethodologies = new Set(baseline.map((b) => b.methodology));
+    const followMethodologies = new Set(followUp.map((f) => f.methodology));
+    const baseMethod = Array.from(baseMethodologies)[0];
+    const followMethod = Array.from(followMethodologies)[0];
+
+    if (baseMethod !== followMethod) {
+      reasons.push(`Methodology mismatch: Baseline evaluated via '${baseMethod}' while follow-up evaluated via '${followMethod}'. Regulatory monitors cannot be compared directly with indicative sensors or numerical models.`);
+    }
+
+    // 6. Geographic Consistency Check
+    const baseGeos = new Set(baseline.map((b) => b.geographicReference.toLowerCase().trim()));
+    const followGeos = new Set(followUp.map((f) => f.geographicReference.toLowerCase().trim()));
+    const hasMatchingGeo = Array.from(baseGeos).some((bg) => followGeos.has(bg));
+    if (!hasMatchingGeo && baseGeos.size > 0 && followGeos.size > 0) {
+      reasons.push("Geographic reference mismatch: Baseline and follow-up observations were recorded at disparate monitoring locations.");
+    }
+
+    // 7. Chronological Temporal Precedence Check
+    const latestBaselineTimestamp = Math.max(...baseline.map((b) => new Date(b.observationTimestamp).getTime()));
+    const earliestFollowUpTimestamp = Math.min(...followUp.map((f) => new Date(f.observationTimestamp).getTime()));
+
+    if (latestBaselineTimestamp >= earliestFollowUpTimestamp) {
+      reasons.push("Chronological sequence violation: Baseline observation timestamps overlap or follow follow-up timestamps.");
+    }
+
+    const isComparable = reasons.length === 0;
+    if (isComparable) {
+      reasons.push(`Compatible ${basePollutant} observations using matching '${baseScale}' scale and '${baseMethod}' methodology.`);
+    }
+
+    return { isComparable, reasons };
+  }
+
+  /**
+   * Deterministically evaluates the environmental outcome of an intervention.
+   */
+  public evaluate(params: {
+    intervention?: CommunityIntervention;
+    interventionId?: string;
+    communityId?: string;
+    baselineObservations: EnvironmentalObservation[];
+    followUpObservations: EnvironmentalObservation[];
+    comparisonMethodology?: string;
+    evaluatedBy: string;
+  }): InterventionOutcomeAssessment {
+    const interventionId = params.interventionId || params.intervention?.id || "unknown";
+    const communityId = params.communityId || params.intervention?.communityId || "unknown";
+    const { baselineObservations: baseRaw, followUpObservations: followRaw, evaluatedBy, comparisonMethodology } = params;
+
+    // Filter out superseded original records if corrections exist
+    const correctedBaseIds = new Set(baseRaw.filter((b) => b.isCorrection && b.originalRecordId).map((b) => b.originalRecordId!));
+    const baseline = baseRaw.filter((b) => !correctedBaseIds.has(b.id));
+
+    const correctedFollowIds = new Set(followRaw.filter((f) => f.isCorrection && f.originalRecordId).map((f) => f.originalRecordId!));
+    const followUp = followRaw.filter((f) => !correctedFollowIds.has(f.id));
+
+    // 1. Data Availability Check
+    if (baseline.length === 0 || followUp.length === 0) {
+      const missingReason =
+        baseline.length === 0 && followUp.length === 0
+          ? "Zero baseline and follow-up observations provided."
+          : baseline.length === 0
+          ? "Zero baseline observations provided for this intervention."
+          : "Zero follow-up observations provided for this intervention.";
+
+      return {
+        id: `eval-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        interventionId,
+        communityId,
+        baselineObservationIds: baseline.map((b) => b.id),
+        followUpObservationIds: followUp.map((f) => f.id),
+        comparisonMethodology: comparisonMethodology || "Insufficient Evidence Evaluation",
+        isComparable: false,
+        comparabilityReasons: [missingReason],
+        evaluationStatus: "insufficient_data",
+        baselineSummary: null,
+        followUpSummary: null,
+        numericalDelta: null,
+        directionalChange: "inconclusive",
+        evidenceQuality: "insufficient",
+        missingDataExplanation: missingReason,
+        confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
+        causalityDisclaimer: CAUSALITY_DISCLAIMER,
+        evaluatedBy,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    // 2. Comparability Verification
+    const comparability = this.verifyComparability(baseline, followUp);
+    const baseSummary = this.summarizeCohort(baseline);
+    const followSummary = this.summarizeCohort(followUp);
+
+    if (!comparability.isComparable) {
+      return {
+        id: `eval-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        interventionId,
+        communityId,
+        baselineObservationIds: baseline.map((b) => b.id),
+        followUpObservationIds: followUp.map((f) => f.id),
+        comparisonMethodology: comparisonMethodology || "Non-Comparable Measurement Assessment",
+        isComparable: false,
+        comparabilityReasons: comparability.reasons,
+        evaluationStatus: "non_comparable",
+        baselineSummary: baseSummary,
+        followUpSummary: followSummary,
+        numericalDelta: null,
+        directionalChange: "inconclusive",
+        evidenceQuality: "insufficient",
+        missingDataExplanation: `Observations cannot be mathematically evaluated: ${comparability.reasons.join(" ")}`,
+        confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
+        causalityDisclaimer: CAUSALITY_DISCLAIMER,
+        evaluatedBy,
+        createdAt: new Date().toISOString(),
+      };
+    }
+
+    // 3. Mathematical Evaluation
+    const scale = baseSummary.scale;
+    const isOrdinal = scale === "openweather_index";
+    const baseMean = baseSummary.meanValue!;
+    const followMean = followSummary.meanValue!;
+
+    let evaluationStatus: EvaluationStatus = "no_clear_change";
+    let directionalChange: DirectionalChange = "similar";
+    let numericalDelta: NumericalDelta | null = null;
+
+    if (isOrdinal) {
+      // Ordinal 1–5 Index: Categorical Directional Comparison ONLY.
+      // Strictly PROHIBIT percentage change or treating 1–5 as continuous.
+      const rawDelta = followMean - baseMean;
+      const roundedDelta = Math.round(rawDelta * 10) / 10;
+
+      if (roundedDelta <= -0.5) {
+        evaluationStatus = "observed_improvement";
+        directionalChange = "improved";
+      } else if (roundedDelta >= 0.5) {
+        evaluationStatus = "observed_worsening";
+        directionalChange = "worsened";
+      } else {
+        evaluationStatus = "no_clear_change";
+        directionalChange = "similar";
+      }
+
+      numericalDelta = {
+        absoluteChange: roundedDelta,
+        percentageChange: null, // Prohibited for ordinal index
+        unit: baseSummary.unit,
+        isOrdinalScale: true,
+      };
+    } else {
+      // Continuous Measurement Scale (e.g. PM2.5 in ug/m3, CPCB NAQI 0-500)
+      const absChange = Math.round((followMean - baseMean) * 100) / 100;
+      const pctChange = baseMean > 0 ? Math.round(((followMean - baseMean) / baseMean) * 10000) / 100 : null;
+
+      // Evaluation criteria for ambient air pollutants:
+      // Lower values represent cleaner air / improvement.
+      // Margin threshold: 5.0% change required to distinguish signal from routine meteorological noise
+      if (pctChange !== null && pctChange <= -5.0) {
+        evaluationStatus = "observed_improvement";
+        directionalChange = "improved";
+      } else if (pctChange !== null && pctChange >= 5.0) {
+        evaluationStatus = "observed_worsening";
+        directionalChange = "worsened";
+      } else {
+        evaluationStatus = "no_clear_change";
+        directionalChange = "similar";
+      }
+
+      numericalDelta = {
+        absoluteChange: absChange,
+        percentageChange: pctChange,
+        unit: baseSummary.unit,
+        isOrdinalScale: false,
+      };
+    }
+
+    // 4. Evidence Quality Grading
+    let evidenceQuality: EvidenceQuality = "low";
+    const sampleSize = baseline.length + followUp.length;
+    const isReferenceStation = baseSummary.methodology === "regulatory_reference_station";
+
+    if (isReferenceStation && sampleSize >= 4) {
+      evidenceQuality = "high";
+    } else if (sampleSize >= 4 || isReferenceStation) {
+      evidenceQuality = "moderate";
+    } else {
+      evidenceQuality = "low";
+    }
+
+    return {
+      id: `eval-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      interventionId,
+      communityId,
+      baselineObservationIds: baseline.map((b) => b.id),
+      followUpObservationIds: followUp.map((f) => f.id),
+      comparisonMethodology: comparisonMethodology || (isOrdinal
+        ? "Categorical Ordinal Directional Comparison (OpenWeather 1–5 Index)"
+        : `Paired Cohort Mean Delta Evaluation (${baseSummary.pollutant.toUpperCase()} in ${baseSummary.unit})`),
+      isComparable: true,
+      comparabilityReasons: comparability.reasons,
+      evaluationStatus,
+      baselineSummary: baseSummary,
+      followUpSummary: followSummary,
+      numericalDelta,
+      directionalChange,
+      evidenceQuality,
+      missingDataExplanation: null,
+      confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
+      causalityDisclaimer: CAUSALITY_DISCLAIMER,
+      evaluatedBy,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  private summarizeCohort(cohort: EnvironmentalObservation[]): ObservationSummary & { pollutant: string } {
+    const values = cohort.map((c) => c.originalValue);
+    const sum = values.reduce((acc, v) => acc + v, 0);
+    const mean = values.length > 0 ? Math.round((sum / values.length) * 100) / 100 : null;
+    const min = values.length > 0 ? Math.min(...values) : null;
+    const max = values.length > 0 ? Math.max(...values) : null;
+
+    const timestamps = cohort.map((c) => new Date(c.observationTimestamp).getTime());
+    const earliest = timestamps.length > 0 ? new Date(Math.min(...timestamps)).toISOString() : null;
+    const latest = timestamps.length > 0 ? new Date(Math.max(...timestamps)).toISOString() : null;
+
+    const sample = cohort[0];
+    return {
+      count: cohort.length,
+      mean: mean,
+      meanValue: mean,
+      minValue: min,
+      maxValue: max,
+      unit: sample.originalUnit,
+      scale: sample.originalScale,
+      methodology: sample.methodology,
+      pollutant: sample.pollutant,
+      periodType: sample.periodType,
+      earliestTimestamp: earliest,
+      latestTimestamp: latest,
+    };
+  }
+}
+
+export const outcomeEvaluationEngine = new OutcomeEvaluationEngine();

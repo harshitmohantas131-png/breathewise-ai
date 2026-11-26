@@ -478,6 +478,410 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: "004_community_interventions_and_outcome_intelligence",
+    up: () => {
+      const db = getDb();
+      const now = new Date().toISOString();
+
+      // 1. Community Interventions Table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS community_interventions (
+          id TEXT PRIMARY KEY,
+          campaign_id TEXT NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+          community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          description TEXT NOT NULL,
+          category TEXT NOT NULL CHECK (category IN (
+            'low_emission_transportation',
+            'community_energy_conservation',
+            'waste_reduction_and_segregation',
+            'indoor_air_quality_improvement',
+            'green_space_and_vegetation',
+            'pollution_awareness_activities'
+          )),
+          environmental_objective TEXT NOT NULL,
+          geographic_scope TEXT NOT NULL,
+          planned_start_date TEXT NOT NULL,
+          planned_end_date TEXT NOT NULL,
+          actual_start_date TEXT,
+          actual_end_date TEXT,
+          status TEXT NOT NULL CHECK (status IN ('planned', 'active', 'completed', 'cancelled')),
+          expected_outcome_indicators TEXT NOT NULL, -- JSON array
+          created_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+
+      // 2. Environmental Observations Table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS environmental_observations (
+          id TEXT PRIMARY KEY,
+          intervention_id TEXT NOT NULL REFERENCES community_interventions(id) ON DELETE CASCADE,
+          community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+          period_type TEXT NOT NULL CHECK (period_type IN ('baseline', 'during_intervention', 'post_intervention', 'follow_up')),
+          observation_timestamp TEXT NOT NULL,
+          geographic_reference TEXT NOT NULL,
+          provider_name TEXT NOT NULL,
+          provider_measurement_id TEXT,
+          pollutant TEXT NOT NULL,
+          original_value REAL NOT NULL,
+          original_unit TEXT NOT NULL,
+          original_scale TEXT NOT NULL CHECK (original_scale IN ('cpcb_naqi', 'us_epa_aqi', 'openweather_index', 'raw_concentration')),
+          methodology TEXT NOT NULL CHECK (methodology IN ('regulatory_reference_station', 'indicative_low_cost_sensor', 'numerical_atmospheric_model', 'manual_self_reported')),
+          averaging_interval TEXT,
+          data_freshness TEXT NOT NULL CHECK (data_freshness IN ('fresh', 'stale', 'historical')),
+          source_attribution TEXT NOT NULL,
+          verification_status TEXT NOT NULL CHECK (verification_status IN ('self_reported', 'organizer_recorded', 'official_feed', 'independently_verified')),
+          recorded_by TEXT NOT NULL REFERENCES users(id),
+          is_correction INTEGER NOT NULL DEFAULT 0,
+          original_record_id TEXT REFERENCES environmental_observations(id) ON DELETE SET NULL,
+          correction_reason TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+
+      // 3. Intervention Outcome Assessments Table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS intervention_outcome_assessments (
+          id TEXT PRIMARY KEY,
+          intervention_id TEXT NOT NULL REFERENCES community_interventions(id) ON DELETE CASCADE,
+          community_id TEXT NOT NULL REFERENCES communities(id) ON DELETE CASCADE,
+          baseline_observation_ids TEXT NOT NULL, -- JSON array
+          follow_up_observation_ids TEXT NOT NULL, -- JSON array
+          comparison_methodology TEXT NOT NULL,
+          is_comparable INTEGER NOT NULL,
+          comparability_reasons TEXT NOT NULL, -- JSON array
+          evaluation_status TEXT NOT NULL CHECK (evaluation_status IN ('insufficient_data', 'non_comparable', 'observed_improvement', 'no_clear_change', 'observed_worsening')),
+          baseline_mean REAL,
+          follow_up_mean REAL,
+          absolute_change REAL,
+          percentage_change REAL,
+          unit TEXT,
+          baseline_summary TEXT, -- JSON object
+          follow_up_summary TEXT, -- JSON object
+          directional_change TEXT NOT NULL CHECK (directional_change IN ('improved', 'similar', 'worsened', 'inconclusive')),
+          evidence_quality TEXT NOT NULL CHECK (evidence_quality IN ('high', 'moderate', 'low', 'insufficient')),
+          missing_data_explanation TEXT,
+          confounding_factors TEXT NOT NULL, -- JSON array
+          causality_disclaimer TEXT NOT NULL,
+          evaluated_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL
+        );
+      `);
+
+      // 4. Performance & Query Indexes
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_interventions_campaign ON community_interventions(campaign_id);
+        CREATE INDEX IF NOT EXISTS idx_interventions_community ON community_interventions(community_id);
+        CREATE INDEX IF NOT EXISTS idx_interventions_status ON community_interventions(status);
+        CREATE INDEX IF NOT EXISTS idx_interventions_category ON community_interventions(category);
+        CREATE INDEX IF NOT EXISTS idx_observations_intervention ON environmental_observations(intervention_id);
+        CREATE INDEX IF NOT EXISTS idx_observations_community ON environmental_observations(community_id);
+        CREATE INDEX IF NOT EXISTS idx_observations_period ON environmental_observations(period_type);
+        CREATE INDEX IF NOT EXISTS idx_observations_pollutant ON environmental_observations(pollutant);
+        CREATE INDEX IF NOT EXISTS idx_assessments_intervention ON intervention_outcome_assessments(intervention_id);
+        CREATE INDEX IF NOT EXISTS idx_assessments_community ON intervention_outcome_assessments(community_id);
+      `);
+
+      // 5. Seed Benchmark Interventions & Observations
+      const insertIntervention = db.prepare(`
+        INSERT OR IGNORE INTO community_interventions (
+          id, campaign_id, community_id, title, description, category,
+          environmental_objective, geographic_scope, planned_start_date, planned_end_date,
+          actual_start_date, actual_end_date, status, expected_outcome_indicators,
+          created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      // Seed Intervention 1: Anand Vihar Anti-Burning Patrol
+      insertIntervention.run(
+        "intv-anand-vihar-anti-burning",
+        "camp-delhi-anti-burning-2026",
+        "comm-anand-vihar",
+        "Winter Night Vigilance & Anti-Open-Burning Patrols",
+        "Community night patrols across Anand Vihar residential buffer corridors to deter open waste burning and provide warm blanket alternatives to night security staff.",
+        "pollution_awareness_activities",
+        "Mitigate localized evening and pre-dawn particulate spikes caused by municipal and informal solid waste burning.",
+        "Anand Vihar Residential Sector & ISBT Perimeter (2 km radius)",
+        "2026-11-01",
+        "2026-12-15",
+        "2026-11-01",
+        null,
+        "active",
+        JSON.stringify(["ambient_pm25_concentration", "nighttime_incident_reports", "open_burning_curbs"]),
+        "user-rwa-owner",
+        now,
+        now
+      );
+
+      // Seed Intervention 2: Central Delhi School Zero-Idling Drop-Off Zone
+      insertIntervention.run(
+        "intv-delhi-school-zero-idling",
+        "camp-school-zero-idling-2026",
+        "comm-delhi-central",
+        "Campus Gate Clean Air Zone & Zero-Idling Enforcement",
+        "Student and volunteer marshals coordinate with parents, buses, and private cabs to enforce 0-minute engine idling within 300 meters of the school gates during morning and afternoon drop-off.",
+        "low_emission_transportation",
+        "Reduce direct tailpipe emission exposure to elementary and secondary school children during afternoon dismissal peaks.",
+        "Central Delhi School District Gate 1 & 2 Buffer (300 m radius)",
+        "2026-10-15",
+        "2026-11-20",
+        "2026-10-15",
+        "2026-11-20",
+        "completed",
+        JSON.stringify(["gate_zone_pm25", "idling_vehicle_count", "parent_modal_shift"]),
+        "user-school-organizer",
+        now,
+        now
+      );
+
+      // Seed Baseline & Follow-up Observations for School Zero-Idling
+      const insertObservation = db.prepare(`
+        INSERT OR IGNORE INTO environmental_observations (
+          id, intervention_id, community_id, period_type, observation_timestamp,
+          geographic_reference, provider_name, provider_measurement_id, pollutant,
+          original_value, original_unit, original_scale, methodology, averaging_interval,
+          data_freshness, source_attribution, verification_status, recorded_by,
+          is_correction, original_record_id, correction_reason, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, ?, ?)
+      `);
+
+      // Baseline & Follow-up observations for Anand Vihar Anti-Burning
+      insertObservation.run(
+        "obs-anand-vihar-base-1",
+        "intv-anand-vihar-anti-burning",
+        "comm-anand-vihar",
+        "baseline",
+        "2026-11-01T22:00:00.000Z",
+        "Anand Vihar Residential Sector 4 (28.6500° N, 77.3150° E)",
+        "DPCC_CAAQMS_AnandVihar",
+        "dpcc-av-01",
+        "pm25",
+        185.0,
+        "ug/m3",
+        "raw_concentration",
+        "regulatory_reference_station",
+        "1_hour",
+        "historical",
+        "DPCC Continuous Telemetry Feed",
+        "official_feed",
+        "user-rwa-owner",
+        now,
+        now
+      );
+
+      insertObservation.run(
+        "obs-anand-vihar-base-2",
+        "intv-anand-vihar-anti-burning",
+        "comm-anand-vihar",
+        "baseline",
+        "2026-11-02T22:00:00.000Z",
+        "Anand Vihar Residential Sector 4 (28.6500° N, 77.3150° E)",
+        "DPCC_CAAQMS_AnandVihar",
+        "dpcc-av-01",
+        "pm25",
+        180.0,
+        "ug/m3",
+        "raw_concentration",
+        "regulatory_reference_station",
+        "1_hour",
+        "historical",
+        "DPCC Continuous Telemetry Feed",
+        "official_feed",
+        "user-rwa-owner",
+        now,
+        now
+      );
+
+      insertObservation.run(
+        "obs-anand-vihar-followup-1",
+        "intv-anand-vihar-anti-burning",
+        "comm-anand-vihar",
+        "follow_up",
+        "2026-11-15T22:00:00.000Z",
+        "Anand Vihar Residential Sector 4 (28.6500° N, 77.3150° E)",
+        "DPCC_CAAQMS_AnandVihar",
+        "dpcc-av-01",
+        "pm25",
+        135.0,
+        "ug/m3",
+        "raw_concentration",
+        "regulatory_reference_station",
+        "1_hour",
+        "historical",
+        "DPCC Continuous Telemetry Feed",
+        "official_feed",
+        "user-rwa-owner",
+        now,
+        now
+      );
+
+      insertObservation.run(
+        "obs-anand-vihar-followup-2",
+        "intv-anand-vihar-anti-burning",
+        "comm-anand-vihar",
+        "follow_up",
+        "2026-11-16T22:00:00.000Z",
+        "Anand Vihar Residential Sector 4 (28.6500° N, 77.3150° E)",
+        "DPCC_CAAQMS_AnandVihar",
+        "dpcc-av-01",
+        "pm25",
+        130.0,
+        "ug/m3",
+        "raw_concentration",
+        "regulatory_reference_station",
+        "1_hour",
+        "historical",
+        "DPCC Continuous Telemetry Feed",
+        "official_feed",
+        "user-rwa-owner",
+        now,
+        now
+      );
+
+      // Baseline observations (pre-intervention dismissal hour PM2.5 in ug/m3)
+      insertObservation.run(
+        "obs-school-base-1",
+        "intv-delhi-school-zero-idling",
+        "comm-delhi-central",
+        "baseline",
+        "2026-10-10T14:30:00.000Z",
+        "Central Delhi School Gate 1 (28.6250° N, 77.2150° E)",
+        "Central Delhi Indicative Sensor Node",
+        "node-delhi-gate-1",
+        "pm25",
+        98.4,
+        "ug/m3",
+        "raw_concentration",
+        "indicative_low_cost_sensor",
+        "1_hour",
+        "historical",
+        "School Eco-Club Indicative Optical Monitor",
+        "organizer_recorded",
+        "user-school-organizer",
+        now,
+        now
+      );
+
+      insertObservation.run(
+        "obs-school-base-2",
+        "intv-delhi-school-zero-idling",
+        "comm-delhi-central",
+        "baseline",
+        "2026-10-11T14:30:00.000Z",
+        "Central Delhi School Gate 1 (28.6250° N, 77.2150° E)",
+        "Central Delhi Indicative Sensor Node",
+        "node-delhi-gate-1",
+        "pm25",
+        94.2,
+        "ug/m3",
+        "raw_concentration",
+        "indicative_low_cost_sensor",
+        "1_hour",
+        "historical",
+        "School Eco-Club Indicative Optical Monitor",
+        "organizer_recorded",
+        "user-school-organizer",
+        now,
+        now
+      );
+
+      // Follow-up observations (post-intervention dismissal hour PM2.5 in ug/m3)
+      insertObservation.run(
+        "obs-school-followup-1",
+        "intv-delhi-school-zero-idling",
+        "comm-delhi-central",
+        "follow_up",
+        "2026-11-18T14:30:00.000Z",
+        "Central Delhi School Gate 1 (28.6250° N, 77.2150° E)",
+        "Central Delhi Indicative Sensor Node",
+        "node-delhi-gate-1",
+        "pm25",
+        82.1,
+        "ug/m3",
+        "raw_concentration",
+        "indicative_low_cost_sensor",
+        "1_hour",
+        "historical",
+        "School Eco-Club Indicative Optical Monitor",
+        "organizer_recorded",
+        "user-school-organizer",
+        now,
+        now
+      );
+
+      insertObservation.run(
+        "obs-school-followup-2",
+        "intv-delhi-school-zero-idling",
+        "comm-delhi-central",
+        "follow_up",
+        "2026-11-19T14:30:00.000Z",
+        "Central Delhi School Gate 1 (28.6250° N, 77.2150° E)",
+        "Central Delhi Indicative Sensor Node",
+        "node-delhi-gate-1",
+        "pm25",
+        80.5,
+        "ug/m3",
+        "raw_concentration",
+        "indicative_low_cost_sensor",
+        "1_hour",
+        "historical",
+        "School Eco-Club Indicative Optical Monitor",
+        "organizer_recorded",
+        "user-school-organizer",
+        now,
+        now
+      );
+
+      // Seed Pre-Evaluated Assessment for School Zero-Idling
+      const insertAssessment = db.prepare(`
+        INSERT OR IGNORE INTO intervention_outcome_assessments (
+          id, intervention_id, community_id, baseline_observation_ids, follow_up_observation_ids,
+          comparison_methodology, is_comparable, comparability_reasons, evaluation_status,
+          baseline_mean, follow_up_mean, absolute_change, percentage_change, unit,
+          directional_change, evidence_quality, missing_data_explanation, confounding_factors,
+          causality_disclaimer, evaluated_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      insertAssessment.run(
+        "eval-school-zero-idling-assessment-1",
+        "intv-delhi-school-zero-idling",
+        "comm-delhi-central",
+        JSON.stringify(["obs-school-base-1", "obs-school-base-2"]),
+        JSON.stringify(["obs-school-followup-1", "obs-school-followup-2"]),
+        "Paired Dismissal-Hour Micro-Environment Optical Sensor Delta Evaluation",
+        1,
+        JSON.stringify([
+          "Exact same environmental indicator: PM2.5",
+          "Identical sensor hardware and optical scattering methodology",
+          "Matching geographic placement at Campus Gate 1",
+          "Synchronized 14:30 IST dismissal window averaging interval"
+        ]),
+        "observed_improvement",
+        96.3,
+        81.3,
+        -15.0,
+        -15.58,
+        "ug/m3",
+        "improved",
+        "moderate",
+        null,
+        JSON.stringify([
+          "Ambient meteorological dispersion and localized wind speed variations",
+          "Regional seasonal crop residue transport across NCR airshed",
+          "Citywide odd-even or arterial road traffic flow diversions"
+        ]),
+        "NON-CAUSALITY NOTICE: Observed micro-environment PM2.5 reductions cannot independently establish that the community zero-idling campaign caused the ambient improvement. Local atmospheric dilution, wind shifts, and regional background variations represent significant confounding factors.",
+        "user-school-organizer",
+        now
+      );
+    },
+  },
 ];
 
 /**
