@@ -159,6 +159,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Campaign not found.", code: "NOT_FOUND" }, { status: 404 });
     }
 
+    const activity = activityRepository.getById(validation.data.activityId);
+    if (!activity) {
+      return NextResponse.json({ error: "Activity not found.", code: "NOT_FOUND" }, { status: 404 });
+    }
+
+    // Resource-ID substitution defense: verify activity belongs to the specified campaign
+    if (activity.campaignId !== campaign.id) {
+      return NextResponse.json(
+        {
+          error: "Resource-ID substitution detected: activity does not belong to the specified campaign.",
+          code: "RESOURCE_ID_MISMATCH",
+        },
+        { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      );
+    }
+
     // RBAC: Requires at least CONTRIBUTOR role in this campaign's community (Viewers get 403)
     try {
       verifyCommunityAccess(sessionContext.user.id, campaign.communityId, "contributor");

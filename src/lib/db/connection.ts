@@ -141,26 +141,135 @@ class DatabaseConnection {
   }
 
   /**
-   * Checkpoints WAL and creates a clean copy of the database for backup and disaster recovery.
+   * Creates an atomic, concurrency-safe snapshot of the live SQLite database
+   * using SQLite's native `VACUUM INTO` online backup command.
+   *
+   * Concurrency & Durability Guarantees:
+   * 1. Concurrent writes during backup: SQLite's `VACUUM INTO` creates a consistent,
+   *    quiescent snapshot under an internal read lock. Active WAL writers can continue
+   *    without corrupting the backup.
+   * 2. Atomic generation: Writes to a temporary staging file first, verifies PRAGMA integrity
+   *    and foreign key constraints, and atomically renames to the destination.
+   * 3. Cleanup on failure: Any failed attempt automatically cleans up partial staging files.
    */
   public backupDatabase(destinationPath: string): { success: boolean; path: string } {
-    if (this.dbPath === ":memory:") {
-      throw new Error("Cannot snapshot an in-memory database to disk.");
-    }
     const db = this.getDatabase();
+    const destDir = path.dirname(destinationPath);
+    if (!fs.existsSync(destDir)) {
+      fs.mkdirSync(destDir, { recursive: true });
+    }
+
+    const tempPath = `${destinationPath}.tmp.${Date.now()}`;
+    const normalizedTemp = tempPath.replace(/\\/g, "/");
+
     try {
-      // Force WAL checkpoint to flush all uncommitted journal frames into the main DB file
-      db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-      const destDir = path.dirname(destinationPath);
-      if (!fs.existsSync(destDir)) {
-        fs.mkdirSync(destDir, { recursive: true });
+      if (fs.existsSync(tempPath)) {
+        fs.unlinkSync(tempPath);
       }
-      fs.copyFileSync(this.dbPath, destinationPath);
+
+      // SQLite native online backup statement (SQLite 3.27.0+)
+      db.exec(`VACUUM INTO '${normalizedTemp}';`);
+
+      // Verify backup snapshot integrity and foreign-key consistency before promoting
+      const verifyDb = new DatabaseSyncClass(tempPath);
+      const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+      const fkViolations = verifyDb.prepare("PRAGMA foreign_key_check;").all();
+      verifyDb.close();
+
+      if (integrity?.integrity_check !== "ok") {
+        throw new Error(`Backup corrupted: PRAGMA integrity_check returned '${integrity?.integrity_check}'.`);
+      }
+      if (fkViolations && fkViolations.length > 0) {
+        throw new Error(`Backup corrupted: PRAGMA foreign_key_check found ${fkViolations.length} violations.`);
+      }
+
+      // Atomically promote temporary snapshot to target destination
+      if (fs.existsSync(destinationPath)) {
+        fs.unlinkSync(destinationPath);
+      }
+      fs.renameSync(tempPath, destinationPath);
+
       return { success: true, path: destinationPath };
     } catch (err) {
-      console.error("[DatabaseConnection] Backup failed:", err);
+      // Failure cleanup: Remove partial temp file if present
+      if (fs.existsSync(tempPath)) {
+        try {
+          fs.unlinkSync(tempPath);
+        } catch {
+          // Ignore secondary cleanup error
+        }
+      }
+      console.error("[DatabaseConnection] Concurrency-safe backup failed:", err);
       throw new Error(`Backup failed: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }
+
+  /**
+   * Restores the database from a verified backup snapshot.
+   * Closes active connections, cleans up stale WAL journals, copies the snapshot,
+   * and initializes a fresh connection.
+   */
+  public restoreDatabase(backupPath: string): { success: boolean; path: string } {
+    if (!fs.existsSync(backupPath)) {
+      throw new Error(`Backup file '${backupPath}' does not exist.`);
+    }
+
+    // Verify backup file integrity before applying
+    const verifyDb = new DatabaseSyncClass(backupPath);
+    const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+    const fkViolations = verifyDb.prepare("PRAGMA foreign_key_check;").all();
+    verifyDb.close();
+
+    if (integrity?.integrity_check !== "ok" || (fkViolations && fkViolations.length > 0)) {
+      throw new Error("Cannot restore corrupted backup: integrity or foreign-key check failed.");
+    }
+
+    // Close active database connection
+    if (this.db) {
+      try {
+        this.db.close();
+      } catch {
+        // Ignore close error during teardown
+      }
+      this.db = null;
+    }
+
+    if (this.dbPath === ":memory:") {
+      // For in-memory database, reopen fresh :memory: and copy schema & data via ATTACH
+      this.db = new DatabaseSyncClass(":memory:");
+      const normalizedBackup = backupPath.replace(/\\/g, "/");
+      this.db.exec(`ATTACH DATABASE '${normalizedBackup}' AS backup_source;`);
+      const tables = this.db
+        .prepare("SELECT name, sql FROM backup_source.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+        .all() as Array<{ name: string; sql: string }>;
+      for (const t of tables) {
+        this.db.exec(t.sql);
+        this.db.exec(`INSERT INTO main.${t.name} SELECT * FROM backup_source.${t.name};`);
+      }
+      this.db.exec("DETACH DATABASE backup_source;");
+      return { success: true, path: ":memory:" };
+    }
+
+    // Clean up current database file and lingering WAL companion files
+    if (fs.existsSync(this.dbPath)) {
+      fs.unlinkSync(this.dbPath);
+    }
+    const walFile = `${this.dbPath}-wal`;
+    const shmFile = `${this.dbPath}-shm`;
+    if (fs.existsSync(walFile)) {
+      try { fs.unlinkSync(walFile); } catch {}
+    }
+    if (fs.existsSync(shmFile)) {
+      try { fs.unlinkSync(shmFile); } catch {}
+    }
+
+    // Copy backup snapshot to main database path
+    fs.copyFileSync(backupPath, this.dbPath);
+
+    // Reopen connection and verify WAL & foreign keys
+    this.getDatabase();
+
+    return { success: true, path: this.dbPath };
   }
 }
 
@@ -169,4 +278,5 @@ export const getStorageMode = () => DatabaseConnection.getInstance().getStorageM
 export const getDbPath = () => DatabaseConnection.getInstance().getDbPath();
 export const runInTransaction = <T>(cb: () => T) => DatabaseConnection.getInstance().transaction(cb);
 export const backupDatabase = (dest: string) => DatabaseConnection.getInstance().backupDatabase(dest);
+export const restoreDatabase = (backupPath: string) => DatabaseConnection.getInstance().restoreDatabase(backupPath);
 export const resetDbConnection = () => DatabaseConnection.resetInstance();

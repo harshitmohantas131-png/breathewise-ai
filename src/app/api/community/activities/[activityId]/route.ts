@@ -28,6 +28,31 @@ export async function GET(
       return NextResponse.json({ error: `Activity '${activityId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
     }
 
+    const campaign = campaignRepository.getById(activity.campaignId);
+    if (!campaign) {
+      return NextResponse.json({ error: "Associated campaign not found.", code: "NOT_FOUND" }, { status: 404 });
+    }
+
+    const sessionContext = getSessionFromRequest(request);
+
+    // Private Campaign / Activity Authorization Guard:
+    if (campaign.isPublic === false) {
+      if (!sessionContext) {
+        return NextResponse.json(
+          { error: "Authentication required to view private activity.", code: "UNAUTHORIZED" },
+          { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+      try {
+        verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
+      } catch {
+        return NextResponse.json(
+          { error: "Access denied to cross-community private activity.", code: "CROSS_COMMUNITY_DENIED" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+    }
+
     return NextResponse.json(
       { success: true, activity },
       { status: 200, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
@@ -100,6 +125,23 @@ export async function PATCH(
       parsedBody = JSON.parse(rawBody);
     } catch {
       return NextResponse.json({ error: "Malformed JSON.", code: "INVALID_JSON" }, { status: 400 });
+    }
+
+    // Resource-ID substitution defense
+    if (typeof parsedBody === "object" && parsedBody !== null) {
+      const b = parsedBody as Record<string, unknown>;
+      if ((b.id && b.id !== activityId) || (b.activityId && b.activityId !== activityId)) {
+        return NextResponse.json(
+          { error: "Resource-ID substitution detected: body ID does not match route parameter.", code: "RESOURCE_ID_MISMATCH" },
+          { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+      if (b.campaignId && b.campaignId !== existing.campaignId) {
+        return NextResponse.json(
+          { error: "Resource-ID substitution detected: cannot reassign activity to a different campaign.", code: "RESOURCE_ID_MISMATCH" },
+          { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
     }
 
     const validation = UpdateActivitySchema.safeParse(parsedBody);

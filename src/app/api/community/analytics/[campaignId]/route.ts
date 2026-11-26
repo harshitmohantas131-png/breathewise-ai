@@ -43,16 +43,6 @@ export async function GET(
           { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
         );
       }
-    } else if (sessionContext && sessionContext.activeCommunity.id !== campaign.communityId) {
-      // Cross-community access check if authenticated
-      try {
-        verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
-      } catch {
-        return NextResponse.json(
-          { error: "Access denied to cross-community analytics.", code: "CROSS_COMMUNITY_DENIED" },
-          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
-        );
-      }
     }
 
     const analytics = computeCampaignAnalytics(campaignId);

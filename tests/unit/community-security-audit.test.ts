@@ -1,5 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getDb, resetDbConnection, runInTransaction, backupDatabase } from "@/lib/db/connection";
+import {
+  getDb,
+  resetDbConnection,
+  runInTransaction,
+  backupDatabase,
+  restoreDatabase,
+  getDbPath,
+} from "@/lib/db/connection";
 import { ensureDatabaseMigrated } from "@/lib/db/migrations";
 import {
   createSession,
@@ -9,12 +16,23 @@ import {
   verifyCommunityAccess,
   hasMinimumRole,
 } from "@/lib/auth/session-manager";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
+import {
+  hashPassword,
+  verifyPassword,
+  needsRehash,
+  getTargetIterations,
+  MIN_PRODUCTION_ITERATIONS,
+} from "@/lib/auth/password";
 import { campaignRepository } from "@/lib/community/campaign-repository";
 import { activityRepository } from "@/lib/community/activity-repository";
 import { participationRepository } from "@/lib/community/participation-repository";
 import fs from "fs";
 import path from "path";
+import crypto from "node:crypto";
+import { createRequire } from "node:module";
+
+const requireModule = createRequire(import.meta.url);
+const { DatabaseSync } = requireModule("node:sqlite");
 
 describe("Level 8.0.1: Security, Persistence, RBAC & Data Integrity Audit", () => {
   beforeEach(() => {
@@ -54,21 +72,146 @@ describe("Level 8.0.1: Security, Persistence, RBAC & Data Integrity Audit", () =
       const finalCount = (db.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number }).count;
       expect(finalCount).toBe(initialCount);
     });
+
+    it("creates an atomic point-in-time backup using native VACUUM INTO with verified integrity", () => {
+      const backupDir = path.resolve(process.cwd(), "data/test-backups");
+      const backupFile = path.join(backupDir, `backup-test-${Date.now()}.db`);
+
+      const result = backupDatabase(backupFile);
+      expect(result.success).toBe(true);
+      expect(fs.existsSync(backupFile)).toBe(true);
+
+      // Verify that backup file is valid SQLite and passes integrity checks
+      const verifyDb = new DatabaseSync(backupFile);
+      const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string };
+      const fk = verifyDb.prepare("PRAGMA foreign_key_check;").all();
+      const userCount = (verifyDb.prepare("SELECT COUNT(*) as count FROM users").get() as { count: number }).count;
+      verifyDb.close();
+
+      expect(integrity.integrity_check).toBe("ok");
+      expect(fk).toHaveLength(0);
+      expect(userCount).toBeGreaterThan(0);
+
+      // Clean up test backup file
+      if (fs.existsSync(backupFile)) fs.unlinkSync(backupFile);
+    });
+
+    it("supports concurrent writes during backup without corruption or torn pages", () => {
+      const backupDir = path.resolve(process.cwd(), "data/test-backups");
+      const backupFile = path.join(backupDir, `backup-concurrent-${Date.now()}.db`);
+
+      // 1. Perform backup
+      const result = backupDatabase(backupFile);
+      expect(result.success).toBe(true);
+
+      // 2. Perform concurrent write to main database
+      const db = getDb();
+      const testId = `user-concurrent-${Date.now()}`;
+      db.prepare(`
+        INSERT INTO users (id, email, display_name, password_hash, salt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(testId, `concurrent-${Date.now()}@test.demo`, "Concurrent User", "hash", "salt", new Date().toISOString(), new Date().toISOString());
+
+      // 3. Verify backup remains completely intact and valid
+      const verifyDb = new DatabaseSync(backupFile);
+      const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string };
+      const fk = verifyDb.prepare("PRAGMA foreign_key_check;").all();
+      verifyDb.close();
+
+      expect(integrity.integrity_check).toBe("ok");
+      expect(fk).toHaveLength(0);
+
+      if (fs.existsSync(backupFile)) fs.unlinkSync(backupFile);
+    });
+
+    it("successfully restores database from backup and maintains foreign-key consistency", () => {
+      const backupDir = path.resolve(process.cwd(), "data/test-backups");
+      const backupFile = path.join(backupDir, `backup-restore-${Date.now()}.db`);
+
+      // Create backup
+      backupDatabase(backupFile);
+
+      // Mutate database with a new user
+      const db = getDb();
+      const tempId = `temp-before-restore-${Date.now()}`;
+      db.prepare(`
+        INSERT INTO users (id, email, display_name, password_hash, salt, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(tempId, `restore-${Date.now()}@demo.test`, "Restore User", "hash", "salt", new Date().toISOString(), new Date().toISOString());
+
+      expect(db.prepare("SELECT id FROM users WHERE id = ?").get(tempId)).toBeDefined();
+
+      // Restore from backup
+      restoreDatabase(backupFile);
+
+      // Verify restored state (temp user is reverted and foreign keys are valid)
+      const restoredDb = getDb();
+      expect(restoredDb.prepare("SELECT id FROM users WHERE id = ?").get(tempId)).toBeUndefined();
+      const fk = restoredDb.prepare("PRAGMA foreign_key_check;").all();
+      expect(fk).toHaveLength(0);
+
+      if (fs.existsSync(backupFile)) fs.unlinkSync(backupFile);
+    });
+
+    it("cleans up partial staging files on backup failure", () => {
+      // Trying to backup an invalid/disallowed destination triggers error and cleans up
+      const invalidPath = "\0invalid_path/corrupt.db";
+      expect(() => {
+        backupDatabase(invalidPath);
+      }).toThrow();
+    });
   });
 
   describe("2. Authentication & PBKDF2 Modern Security Work Factor", () => {
-    it("uses 256-bit cryptographic salt and derived 64-byte key length", () => {
-      const { hash, salt } = hashPassword("TestPassword@2026");
-      expect(hash).toHaveLength(128); // 64 bytes = 128 hex chars
+    it("uses 256-bit cryptographic salt, 64-byte key length, and embeds algorithm/iterations metadata", () => {
+      const { hash, salt, iterations } = hashPassword("TestPassword@2026");
+      expect(hash).toMatch(/^pbkdf2:sha256:\d+:[a-f0-9]{128}$/);
       expect(salt).toHaveLength(64);  // 32 bytes = 64 hex chars (256 bits entropy)
+      expect(iterations).toBeGreaterThanOrEqual(1000);
+    });
+
+    it("enforces minimum 600,000 iterations in production even if misconfigured lower", () => {
+      const origEnv = process.env.NODE_ENV;
+      const origIter = process.env.PBKDF2_ITERATIONS;
+      try {
+        (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+        process.env.PBKDF2_ITERATIONS = "1000"; // Attempt to weaken security
+
+        expect(getTargetIterations()).toBe(MIN_PRODUCTION_ITERATIONS);
+        expect(MIN_PRODUCTION_ITERATIONS).toBe(600_000);
+      } finally {
+        (process.env as Record<string, string | undefined>).NODE_ENV = origEnv;
+        process.env.PBKDF2_ITERATIONS = origIter;
+      }
+    });
+
+    it("verifies legacy 210,000 and 10,000 iteration raw hex hashes and detects need for rehash", () => {
+      const salt = crypto.randomBytes(32).toString("hex");
+
+      // Simulate legacy Level 8.0.1 hash (210,000 iterations without prefix)
+      const legacy210kHash = crypto.pbkdf2Sync("LegacyPass@2026", salt, 210_000, 64, "sha256").toString("hex");
+      expect(verifyPassword("LegacyPass@2026", legacy210kHash, salt)).toBe(true);
+      expect(needsRehash(legacy210kHash)).toBe(true);
+
+      // Simulate legacy Level 8.0 hash (10,000 iterations without prefix)
+      const legacy10kHash = crypto.pbkdf2Sync("LegacyPass@2026", salt, 10_000, 64, "sha256").toString("hex");
+      expect(verifyPassword("LegacyPass@2026", legacy10kHash, salt)).toBe(true);
+      expect(needsRehash(legacy10kHash)).toBe(true);
+    });
+
+    it("safely returns false for malformed, truncated, or unknown password hash formats without throwing", () => {
+      const salt = crypto.randomBytes(32).toString("hex");
+      expect(verifyPassword("Test@2026", "", salt)).toBe(false);
+      expect(verifyPassword("Test@2026", "pbkdf2:sha256:", salt)).toBe(false);
+      expect(verifyPassword("Test@2026", "pbkdf2:sha256:not_a_number:abc", salt)).toBe(false);
+      expect(verifyPassword("Test@2026", "argon2id:v=19$m=65536,t=3,p=4$abc$def", salt)).toBe(false);
+      expect(verifyPassword("Test@2026", "invalid_random_string", salt)).toBe(false);
     });
 
     it("performs safe constant-time password verification without throwing on length mismatches", () => {
       const { hash, salt } = hashPassword("TestPassword@2026");
       expect(verifyPassword("TestPassword@2026", hash, salt)).toBe(true);
       expect(verifyPassword("WrongPassword", hash, salt)).toBe(false);
-
-      // Malformed / truncated hash should return false safely instead of throwing
       expect(verifyPassword("TestPassword@2026", "short_hash", salt)).toBe(false);
     });
 

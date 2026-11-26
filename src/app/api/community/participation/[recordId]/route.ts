@@ -84,6 +84,24 @@ export async function PATCH(
       return NextResponse.json({ error: "Malformed JSON.", code: "INVALID_JSON" }, { status: 400 });
     }
 
+    // Resource-ID substitution defense
+    if (typeof parsedBody === "object" && parsedBody !== null) {
+      const b = parsedBody as Record<string, unknown>;
+      if (
+        (b.id && b.id !== recordId) ||
+        (b.recordId && b.recordId !== recordId) ||
+        (b.originalRecordId && b.originalRecordId !== recordId)
+      ) {
+        return NextResponse.json(
+          {
+            error: "Resource-ID substitution detected: body record ID does not match route parameter.",
+            code: "RESOURCE_ID_MISMATCH",
+          },
+          { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+    }
+
     const validation = CorrectParticipationSchema.safeParse(parsedBody);
     if (!validation.success) {
       return NextResponse.json(

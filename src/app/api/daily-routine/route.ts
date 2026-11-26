@@ -5,6 +5,7 @@ import { generateDailyRoutine } from "@/lib/ai/routine-planner";
 import { routineRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 // Maximum allowable request payload size: 32 KB
 const MAX_PAYLOAD_BYTES = 32 * 1024;

@@ -27,6 +27,26 @@ export async function GET(
       return NextResponse.json({ error: `Campaign '${campaignId}' not found.`, code: "NOT_FOUND" }, { status: 404 });
     }
 
+    const sessionContext = getSessionFromRequest(request);
+
+    // Private Campaign Authorization Guard:
+    if (campaign.isPublic === false) {
+      if (!sessionContext) {
+        return NextResponse.json(
+          { error: "Authentication required to view private campaign activities.", code: "UNAUTHORIZED" },
+          { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+      try {
+        verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
+      } catch {
+        return NextResponse.json(
+          { error: "Access denied to cross-community private campaign activities.", code: "CROSS_COMMUNITY_DENIED" },
+          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
+    }
+
     const activities = activityRepository.getByCampaignId(campaignId);
 
     return NextResponse.json(
@@ -95,6 +115,17 @@ export async function POST(
       parsedBody = JSON.parse(rawBody);
     } catch {
       return NextResponse.json({ error: "Malformed JSON.", code: "INVALID_JSON" }, { status: 400 });
+    }
+
+    // Resource-ID substitution defense
+    if (typeof parsedBody === "object" && parsedBody !== null && "campaignId" in parsedBody) {
+      const b = parsedBody as Record<string, unknown>;
+      if (b.campaignId && b.campaignId !== campaignId) {
+        return NextResponse.json(
+          { error: "Resource-ID substitution detected: body campaignId does not match route parameter.", code: "RESOURCE_ID_MISMATCH" },
+          { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
     }
 
     // Inject campaignId from route parameter if not supplied in body

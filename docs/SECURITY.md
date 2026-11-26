@@ -2,7 +2,7 @@
 
 **Project:** BreatheWiseAI (*Breathe smarter. Live cleaner.*)  
 **Hackathon:** Google Prompt Wars Virtual Hackathon 2026 — Challenge 6  
-**Document Version:** 1.0.0 (Level 8.0.1 Production Audit)  
+**Document Version:** 2.0.0 (Level 8.0.2 Final Security Closure & Deployment Integrity)  
 **Classification:** Public Security Architecture & Threat Model
 
 ---
@@ -22,38 +22,45 @@ BreatheWiseAI handles community environmental coordination, personal exposure re
 
 ## 2. Authentication & Credential Storage
 
-### 2.1 Password Hashing Work Factor
-Passwords are never stored in plaintext. BreatheWiseAI enforces salted PBKDF2 with HMAC-SHA-256 adhering to OWASP and NIST SP 800-63B guidelines:
-- **Work Factor (Iterations):** 210,000 iterations (configurable via `PBKDF2_ITERATIONS` environment variable).
+### 2.1 Password Hashing Work Factor & ASVS 5.0 Compliance
+Passwords are never stored in plaintext. BreatheWiseAI enforces salted PBKDF2 with HMAC-SHA-256 adhering strictly to OWASP Password Storage Guidelines and OWASP ASVS 5.0:
+- **Work Factor (Iterations):** **600,000 iterations** by default (OWASP recommended baseline for PBKDF2-HMAC-SHA256).
+- **Production Floor Invariant:** In production (`NODE_ENV === "production"`), the iteration count cannot be weakened below 600,000 via configuration; any value below 600,000 is automatically elevated to `MIN_PRODUCTION_ITERATIONS = 600000`.
 - **Salt Generation:** 32 bytes (256 bits) of cryptographically secure pseudorandom entropy generated via `node:crypto.randomBytes(32)` per user.
 - **Key Derivation Length:** 64 bytes (512 bits).
-- **Storage Format:** Standard delimited format `pbkdf2:sha256:<iterations>:<saltHex>:<hashHex>`.
+- **Stored Format:** Self-describing format `pbkdf2:sha256:<iterations>:<hashHex>` embedding the algorithm and work factor.
 
-### 2.2 Constant-Time Password Verification
+### 2.2 Transparent Rehash-on-Success Migration
+To support zero-downtime upgrades and backwards compatibility:
+- The system verifies legacy hashes created during earlier development milestones (210,000 iterations from Level 8.0.1 and 10,000 iterations from early Level 8.0).
+- `needsRehash(storedHash)` evaluates whether the stored hash lacks the modern prefix or uses an iteration count below `getTargetIterations()`.
+- Upon successful authentication, the server transparently recalculates the password hash using 600,000 iterations and a fresh 256-bit salt, updating the database atomically without requiring user password resets.
+
+### 2.3 Constant-Time Password Verification
 Verification is executed using `crypto.timingSafeEqual` to eliminate timing side-channel attacks. To prevent unhandled runtime exceptions (`TypeError: Input buffers must have the same length`), the implementation validates buffer lengths before invocation:
 ```typescript
-const inputBuffer = Buffer.from(derivedHashHex, "hex");
-const storedBuffer = Buffer.from(storedHashHex, "hex");
-
-if (inputBuffer.length !== storedBuffer.length) {
-  return false;
-}
-
-return timingSafeEqual(inputBuffer, storedBuffer);
+const bufA = Buffer.from(computedHex, "utf8");
+const bufB = Buffer.from(expectedHex, "utf8");
+if (bufA.length !== bufB.length) return false;
+return crypto.timingSafeEqual(bufA, bufB);
 ```
+Malformed, truncated, or unknown hash prefixes (e.g. invalid salts or unsupported algorithms) return `false` safely without throwing unhandled exceptions.
 
-### 2.3 Account Enumeration Timing Mitigation
-When an authentication request targets an email address that does not exist in the database, the server executes a dummy PBKDF2 computation using the identical work factor (210,000 iterations) against a random 32-byte salt before returning `401 INVALID_CREDENTIALS`. This eliminates timing discrepancies that could otherwise allow attackers to enumerate valid community accounts.
+### 2.4 Account Enumeration Timing Mitigation
+When an authentication request targets an email address that does not exist in the database, the server executes a dummy PBKDF2 computation (600,000 iterations against a random 32-byte salt) before returning `401 INVALID_CREDENTIALS`. This eliminates timing discrepancies that could otherwise allow attackers to enumerate valid community accounts.
 
-### 2.4 Cryptographic Session Tokens
+### 2.5 Cryptographic Session Tokens & Session Lifecycle
 - **Token Entropy:** 32 bytes (256 bits) generated via `node:crypto.randomBytes(32)`.
-- **Token Storage:** Tokens are hashed with SHA-256 prior to insertion into the `sessions` table. Raw tokens are never stored at rest.
+- **Token Storage:** Tokens are hashed with SHA-256 prior to insertion into the `sessions` table (`token_hash`). Raw tokens are never stored at rest.
+- **Session Rotation:** Upon login, any existing active session associated with the client's prior cookie or authorization header is invalidated (`destroySession`) before the new session is generated.
 - **Cookie Security:** Delivered via `breathewise_session` cookie:
   - `HttpOnly: true` (inaccessible to client JavaScript).
   - `Secure: true` (enforced when `NODE_ENV === "production"`).
   - `SameSite: "lax"` (mitigating cross-site request forgery).
   - `Path: "/"` with explicit 24-hour expiration (`maxAge: 86400`).
-- **Session Revocation:** Users can terminate sessions via `/api/auth/logout`. In the event of account compromise, `revokeAllUserSessions(userId)` revokes all active database sessions for that user.
+- **Session Revocation:**
+  - Standard logout (`POST /api/auth/logout`) deletes the session token from the database.
+  - Credential updates or security incidents trigger `revokeAllUserSessions(userId)`, invalidating all active sessions across all devices.
 
 ---
 
@@ -68,25 +75,30 @@ In production environments (`NODE_ENV === "production"`):
 
 ---
 
-## 4. Role-Based Access Control (RBAC) Matrix
+## 4. Role-Based Access Control (RBAC) & Community Isolation
 
 Authorization operates on a strict least-privilege role hierarchy per community:
 `owner (4) > organizer (3) > contributor (2) > viewer (1)`.
 
-| Resource / Endpoint | Method | Minimum Role Required | Scope / Constraints |
-| :--- | :---: | :---: | :--- |
-| `/api/community/memberships` | POST | `owner` | Can only assign roles within owned communities |
-| `/api/community/campaigns` | POST | `organizer` | Requires active membership in target community |
-| `/api/community/campaigns/[id]` | PATCH | `organizer` | Cannot modify campaigns from other communities |
-| `/api/community/campaigns/[id]` | DELETE | `owner` | Forbidden if participation records exist |
-| `/api/community/campaigns/[id]/activities` | POST | `organizer` | Must belong to active campaign |
-| `/api/community/activities/[id]` | PATCH | `organizer` | Enforces valid lifecycle state transitions |
-| `/api/community/activities/[id]` | DELETE | `owner` | Forbidden if participation records exist |
-| `/api/community/participation` | POST | `contributor` | Cannot self-assign `independently_verified` |
-| `/api/community/participation` | GET | `viewer` | Contributors/viewers view own logs; organizers view community |
-| `/api/community/participation/[id]` | PATCH | `contributor` | Original contributor or organizer/owner |
-| `/api/community/participation/[id]` | DELETE | `contributor` | Original contributor (withdrawal) or organizer/owner |
-| `/api/community/analytics/[id]` | GET | `viewer` | Private campaigns require authenticated membership |
+### 4.1 Authorization & Privacy Policy by Endpoint
+
+| Resource / Endpoint | Method | Public / Private | Minimum Role | Security Guards & Constraints |
+| :--- | :---: | :---: | :---: | :--- |
+| `GET /api/community/campaigns` | GET | Dual | Public/Member | Unauthenticated callers only receive `isPublic === true` campaigns; private campaigns are strictly suppressed. Authenticated cross-community queries require verified membership. |
+| `GET /api/community/campaigns/[id]` | GET | Dual | Public/Member | Public campaigns are viewable by anyone. Private campaigns (`isPublic === false`) strictly require authentication (401) and community membership (403 `CROSS_COMMUNITY_DENIED`). |
+| `PATCH /api/community/campaigns/[id]` | PATCH | Private | `organizer` | Requires active membership in campaign community. Rejects body `id` substitution with 400 `RESOURCE_ID_MISMATCH`. Enforces finite-state lifecycle. |
+| `DELETE /api/community/campaigns/[id]` | DELETE | Private | `owner` | Requires owner role in campaign community. Forbidden with 403 `CAMPAIGN_DELETE_FORBIDDEN` if participation records exist. |
+| `GET /api/community/campaigns/[id]/activities` | GET | Dual | Public/Member | Public campaigns expose public activity lists. Private campaigns require authentication (401) and verified community membership (403). |
+| `POST /api/community/campaigns/[id]/activities` | POST | Private | `organizer` | Requires organizer/owner role. Rejects body `campaignId` mismatch with 400 `RESOURCE_ID_MISMATCH`. |
+| `GET /api/community/activities/[id]` | GET | Dual | Public/Member | Looks up parent campaign. If campaign is private, requires authentication (401) and community membership (403). |
+| `PATCH /api/community/activities/[id]` | PATCH | Private | `organizer` | Requires organizer/owner role. Rejects activity ID or campaign ID substitution with 400 `RESOURCE_ID_MISMATCH`. Enforces lifecycle transitions. |
+| `DELETE /api/community/activities/[id]` | DELETE | Private | `owner` | Requires owner role. Forbidden with 403 `ACTIVITY_DELETE_FORBIDDEN` if participation records exist. |
+| `GET /api/community/analytics/[id]` | GET | Dual | Public/Member | Public campaign analytics are viewable publicly. Private campaign analytics require authentication (401) and verified community membership (403). |
+| `GET /api/community/participation` | GET | Private | `viewer` | Strictly requires authentication (401) and community membership (403). Regular members can only view own records; viewing another member's logs (`?userId=`) requires `organizer` or `owner` role. |
+| `POST /api/community/participation` | POST | Private | `contributor` | Requires contributor role. Rejects `independently_verified` forging. Verifies activity belongs to campaign (400 `RESOURCE_ID_MISMATCH`). Prevents duplicate same-day submissions via atomic immediate transactions. |
+| `PATCH /api/community/participation/[id]` | PATCH | Private | Contributor | Rejects ID substitution (400). Restricted to original contributor or community organizer/owner. Appends auditable correction chain (`is_correction: 1`). |
+| `DELETE /api/community/participation/[id]` | DELETE | Private | Contributor | Restricted to original contributor (privacy withdrawal) or community organizer/owner. |
+| `POST /api/community/memberships` | POST | Private | `owner` | Restricted strictly to community owner. Prevents privilege escalation. |
 
 ---
 
@@ -95,13 +107,13 @@ Authorization operates on a strict least-privilege role hierarchy per community:
 ### 5.1 Privacy Guarantees
 Voluntary community contributions (`/api/community/participation`) are strictly confidential to the community:
 - Unauthenticated requests are rejected with `401 UNAUTHORIZED`.
-- Authenticated users without membership in the community are rejected with `403 FORBIDDEN`.
+- Authenticated users without membership in the community are rejected with `403 CROSS_COMMUNITY_DENIED`.
 - Regular contributors and viewers can only query their own records (`userId === session.userId`). Requests attempting to inspect another member's logs (`?userId=<other>`) are rejected with `403 FORBIDDEN` unless the caller is a community `organizer` or `owner`.
 
 ### 5.2 Verification Tampering Prevention
 Clients cannot self-assign certified environmental verification.
 - Valid client statuses: `self_reported` or `organizer_recorded`.
-- Any submission specifying `independently_verified` is rejected with `403 UNAUTHORIZED_VERIFICATION_STATUS`. Independent verification requires third-party institutional audits and cannot be forged by clients.
+- Any submission specifying `independently_verified` is rejected with `400 FORGED_VERIFICATION_STATUS`. Independent verification requires third-party institutional audits and cannot be forged by clients.
 
 ### 5.3 Concurrency & Race Condition Elimination
 To prevent double-counting through concurrent HTTP submissions:
@@ -118,13 +130,14 @@ To prevent double-counting through concurrent HTTP submissions:
 
 ## 6. Network Security & Defense-in-Depth
 
-### 6.1 CSRF Origin Verification
+### 6.1 CSRF Origin Verification & Host Header Protection
 All state-changing HTTP requests (`POST`, `PUT`, `PATCH`, `DELETE`) pass through `validateCsrfOrigin`.
-- Verifies that `Origin` or `Referer` headers match the server's `Host` or `X-Forwarded-Host`.
-- Requests with mismatched or untrusted origins are rejected with `403 CSRF_ORIGIN_MISMATCH`.
-- Machine-to-machine requests bearing `Authorization: Bearer <token>` are exempt from browser origin checks.
+- **Trusted Host Resolution:** The application validates `Host` headers and prevents Host Header Poisoning. Untrusted `X-Forwarded-Host` headers are rejected unless `TRUST_PROXY === "true"` or the host matches `ALLOWED_HOSTS`.
+- **Origin & Referer Validation:** Verifies that incoming `Origin` or `Referer` headers match the resolved trusted host. Mismatched hosts are rejected with `403 CSRF_ORIGIN_MISMATCH`.
+- **Absent Headers Behavior:** In browser environments, state-changing requests carry `Origin` or `Referer`. In production (`NODE_ENV === "production"`) or when `STRICT_CSRF === "true"`, cookie-authenticated browser requests lacking both `Origin` and `Referer` are rejected to prevent header-stripping CSRF attacks.
+- **Machine-to-Machine Exemption:** Requests bearing `Authorization: Bearer <token>` are exempt from ambient cookie CSRF checks.
 
-### 6.2 Rate Limiting
+### 6.2 Rate Limiting & Multi-Instance Limitations
 In-memory token-bucket rate limiters defend against brute force and resource exhaustion:
 - `/api/auth/login`: 10 requests / minute per client IP (`authRateLimiter`).
 - `/api/community/action-plan`: 20 requests / minute per client IP.
@@ -133,18 +146,78 @@ In-memory token-bucket rate limiters defend against brute force and resource exh
 - `/api/sustainable-impact`: 15 requests / minute per client IP.
 - Rate-limited requests receive `429 RATE_LIMITED` with standard `Retry-After: 60` headers.
 
+> [!WARNING]
+> **Multi-Instance Scaling Limitation:** The built-in rate limiter is scoped exclusively to the active Node.js runtime process in memory. When horizontally scaled across multiple containers, pods, or serverless functions, state is not shared between instances. For production enterprise deployments with multiple compute nodes, replace the in-memory store with an external distributed key-value store (e.g. Redis / Upstash) with atomic sliding-window scripts.
+
 ### 6.3 Payload Size Bounds
 All JSON POST/PATCH endpoints enforce a strict 32 KB body limit (`MAX_PAYLOAD_BYTES = 32768`). Requests exceeding this limit are aborted with `413 PAYLOAD_TOO_LARGE`.
 
 ---
 
-## 7. Storage Guarantees & Deployment Architecture
+## 7. Database Durability, Online Backup & Disaster Recovery
 
-### 7.1 Single-Node Persistent SQLite
-When deployed on single-node virtual machines, dedicated instances, or container platforms with persistent volume mounts (Google Cloud Run with persistent disk, Docker volume mounts):
-- SQLite operates with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`) and `PRAGMA busy_timeout = 5000;`.
-- Foreign key constraints are enforced on every connection (`PRAGMA foreign_keys = ON;`).
-- Automated backups checkpoint the WAL (`PRAGMA wal_checkpoint(TRUNCATE);`) prior to snapshotting.
+### 7.1 SQLite Engine Architecture
+- **Engine Selection:** Node.js native `node:sqlite` (`DatabaseSync`) operating with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`), strict foreign-key enforcement (`PRAGMA foreign_keys = ON;`), and busy timeout (`PRAGMA busy_timeout = 5000;`).
+- **Transaction Safety:** Multi-record operations execute inside `BEGIN IMMEDIATE TRANSACTION` with automatic retry loops on `SQLITE_BUSY`.
 
-### 7.2 Multi-Node Serverless Caveat
-In ephemeral serverless environments (standard Vercel Lambda, AWS Lambda without EFS), local disk state is ephemeral and not shared between instances. For production enterprise deployments requiring multi-region horizontal scaling, BreatheWiseAI's clean repository contracts allow seamless replacement of SQLite with managed PostgreSQL (Neon, Supabase) or distributed LibSQL (Turso).
+### 7.2 Concurrency-Safe Online Backup via `VACUUM INTO`
+Ordinary file copying of SQLite files under active WAL journaling risks torn pages and corrupted headers. BreatheWiseAI implements native online backups via SQLite's official `VACUUM INTO` command:
+1. **Online Snapshotting:** `VACUUM INTO '<destination>.tmp.<timestamp>'` creates a consistent, quiescent database snapshot under an internal read lock. Active WAL writers can continue concurrently without corrupting the backup.
+2. **Integrity Pre-Verification:** Before the snapshot is promoted, a separate database connection opens the staging file and verifies:
+   - `PRAGMA integrity_check;` $\rightarrow$ must return `ok`.
+   - `PRAGMA foreign_key_check;` $\rightarrow$ must return 0 violations.
+3. **Atomic Promotion:** The staging file is atomically renamed (`fs.renameSync`) to the destination backup path.
+4. **Failure Cleanup:** If an error occurs at any point during backup creation, the temporary staging file is automatically unlinked.
+
+### 7.3 Database Restoration Procedure (`restoreDatabase`)
+To restore a database snapshot:
+1. Pre-verifies the backup file using `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. Corrupted backups are rejected.
+2. Closes the active database connection.
+3. Removes the target database file along with companion journal files (`<dbPath>-wal`, `<dbPath>-shm`).
+4. Copies the verified snapshot to the target database path.
+5. Reopens the database connection with WAL journaling and foreign keys re-enabled.
+
+---
+
+## 8. Authoritative API Route Inventory
+
+BreatheWiseAI maintains exactly **20 API routes**. Every route explicitly declares `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"` to guarantee compatibility with Node.js native runtime features.
+
+### 8.1 Direct SQLite Access Routes (11 routes)
+1. `/api/auth/login` (`users`, `sessions`, `community_memberships`)
+2. `/api/auth/logout` (`sessions`)
+3. `/api/auth/me` (`sessions`, `users`, `community_memberships`)
+4. `/api/community/memberships` (`community_memberships`, `users`)
+5. `/api/community/campaigns` (`campaigns`, `sessions`)
+6. `/api/community/campaigns/[campaignId]` (`campaigns`, `sessions`)
+7. `/api/community/campaigns/[campaignId]/activities` (`activities`, `campaigns`, `sessions`)
+8. `/api/community/activities/[activityId]` (`activities`, `campaigns`, `sessions`)
+9. `/api/community/analytics/[campaignId]` (`campaigns`, `participations`, `activities`, `sessions`)
+10. `/api/community/participation` (`participations`, `campaigns`, `activities`, `sessions`)
+11. `/api/community/participation/[recordId]` (`participations`, `campaigns`, `sessions`)
+
+### 8.2 Community Non-SQLite Routes (2 routes)
+12. `/api/community/air-quality` (OpenWeather provider, location resolver, in-memory cache)
+13. `/api/community/action-plan` (Google Gemini AI, deterministic action library)
+
+### 8.3 Core Application Routes (7 routes)
+14. `/api/air-quality/current` (OpenWeather real-time telemetry)
+15. `/api/air-quality/forecast` (OpenWeather forecast telemetry)
+16. `/api/assistant/chat` (Google Gemini assistant)
+17. `/api/daily-routine` (Routine optimization engine)
+18. `/api/health` (Health and environment status)
+19. `/api/indoor-air` (Ventilation decision engine)
+20. `/api/sustainable-impact` (Emission factor calculation engine)
+
+---
+
+## 9. Deployment Storage Guarantees
+
+### 9.1 Single-Node Persistent Deployments (Fully Supported)
+- **Target Environments:** Dedicated Linux/Windows virtual machines (Google Compute Engine, AWS EC2), persistent Docker containers, or container platforms with persistent network storage (Google Cloud Run with mounted persistent volume / persistent disk).
+- **Persistence Guarantee:** Relational records survive process restarts, container redeployments, and host reboots. SQLite WAL mode ensures full ACID transaction compliance.
+
+### 9.2 Ephemeral Serverless Platforms (Architectural Limitations)
+- **Target Environments:** Vercel Serverless Functions, AWS Lambda without EFS, Cloudflare Workers.
+- **Storage Limitation:** Standard serverless functions allocate ephemeral, isolated filesystems discarded upon container teardown. Local SQLite database modifications do NOT persist across cold starts or sync across concurrent lambda instances.
+- **Production Recommendation:** For production multi-tenant deployments on Vercel or multi-region serverless infrastructure, the application repository layer must be connected to a managed distributed relational database (e.g. managed PostgreSQL via Neon/Supabase, or distributed LibSQL via Turso) before claiming persistent multi-instance production readiness.

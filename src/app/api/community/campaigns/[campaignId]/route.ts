@@ -31,14 +31,22 @@ export async function GET(
       );
     }
 
-    // Check cross-community protection if session is active
     const sessionContext = getSessionFromRequest(request);
-    if (sessionContext && sessionContext.activeCommunity.id !== campaign.communityId) {
+
+    // Private Campaign Authorization Guard:
+    // If a campaign is designated private, only authenticated members of that community may access it.
+    if (campaign.isPublic === false) {
+      if (!sessionContext) {
+        return NextResponse.json(
+          { error: "Authentication required to view private community campaign.", code: "UNAUTHORIZED" },
+          { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
       try {
         verifyCommunityAccess(sessionContext.user.id, campaign.communityId);
       } catch {
         return NextResponse.json(
-          { error: "Access denied to cross-community campaign.", code: "CROSS_COMMUNITY_DENIED" },
+          { error: "Access denied to cross-community private campaign.", code: "CROSS_COMMUNITY_DENIED" },
           { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
         );
       }
@@ -115,6 +123,17 @@ export async function PATCH(
       parsedBody = JSON.parse(rawBody);
     } catch {
       return NextResponse.json({ error: "Malformed JSON.", code: "INVALID_JSON" }, { status: 400 });
+    }
+
+    // Resource-ID substitution defense
+    if (typeof parsedBody === "object" && parsedBody !== null) {
+      const b = parsedBody as Record<string, unknown>;
+      if ((b.id && b.id !== campaignId) || (b.campaignId && b.campaignId !== campaignId)) {
+        return NextResponse.json(
+          { error: "Resource-ID substitution detected: body ID does not match route parameter.", code: "RESOURCE_ID_MISMATCH" },
+          { status: 400, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+        );
+      }
     }
 
     const validation = UpdatePersistentCampaignSchema.safeParse(parsedBody);

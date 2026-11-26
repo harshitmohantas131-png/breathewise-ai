@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db/connection";
 import { ensureDatabaseMigrated } from "@/lib/db/migrations";
-import { hashPassword, verifyPassword } from "@/lib/auth/password";
-import { createSession, createDemoPersonaSession, SESSION_COOKIE_NAME } from "@/lib/auth/session-manager";
+import { hashPassword, verifyPassword, needsRehash } from "@/lib/auth/password";
+import {
+  createSession,
+  createDemoPersonaSession,
+  destroySession,
+  SESSION_COOKIE_NAME,
+} from "@/lib/auth/session-manager";
 import { DEMO_PERSONAS } from "@/lib/auth/demo-personas";
 import { LoginRequestSchema } from "@/lib/validation/community-persistence-schema";
 import { CommunityRole } from "@/types/community-persistence";
@@ -84,6 +89,20 @@ export async function POST(request: NextRequest) {
           { error: `Invalid demo persona role '${demoRole}'.`, code: "INVALID_PERSONA" },
           { status: 400 }
         );
+      }
+
+      // Session Rotation: Invalidate any existing active session from client cookies or auth headers
+      const priorToken =
+        request.cookies.get(SESSION_COOKIE_NAME)?.value ||
+        (request.headers.get("authorization")?.startsWith("Bearer ")
+          ? request.headers.get("authorization")!.slice(7).trim()
+          : null);
+      if (priorToken) {
+        try {
+          destroySession(priorToken);
+        } catch {
+          // Ignore invalid/expired prior tokens during rotation
+        }
       }
 
       const { session, rawToken } = createDemoPersonaSession(demoRole);
@@ -168,6 +187,32 @@ export async function POST(request: NextRequest) {
         { error: "Invalid email or password.", code: "INVALID_CREDENTIALS" },
         { status: 401, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
       );
+    }
+
+    // Zero-Downtime Work-Factor Migration: Rehash on success if hash uses legacy format or lower work factor
+    if (needsRehash(userRow.password_hash)) {
+      try {
+        const { hash: upgradedHash, salt: upgradedSalt } = hashPassword(validationResult.data.password);
+        db.prepare(`
+          UPDATE users SET password_hash = ?, salt = ?, updated_at = ? WHERE id = ?
+        `).run(upgradedHash, upgradedSalt, new Date().toISOString(), userRow.id);
+      } catch (rehashErr) {
+        console.warn("[Auth API Login] Non-fatal rehash migration warning:", rehashErr);
+      }
+    }
+
+    // Session Rotation: Invalidate any existing active session from client cookies or auth headers
+    const priorToken =
+      request.cookies.get(SESSION_COOKIE_NAME)?.value ||
+      (request.headers.get("authorization")?.startsWith("Bearer ")
+        ? request.headers.get("authorization")!.slice(7).trim()
+        : null);
+    if (priorToken) {
+      try {
+        destroySession(priorToken);
+      } catch {
+        // Ignore invalid/expired prior tokens during rotation
+      }
     }
 
     const { session, rawToken } = createSession(userRow.id);

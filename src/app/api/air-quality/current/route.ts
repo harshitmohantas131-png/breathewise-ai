@@ -3,6 +3,7 @@ import { AirQualityQuerySchema } from "@/lib/validation/aqi-schema";
 import { openWeatherProvider } from "@/lib/aq/providers/openweather-provider";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
   try {

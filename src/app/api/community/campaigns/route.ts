@@ -50,15 +50,20 @@ export async function GET(request: NextRequest) {
     const sessionContext = getSessionFromRequest(request);
     const targetCommunityId = communityFilter || sessionContext?.activeCommunity.id;
 
-    // Cross-community access guard if authenticated
-    if (sessionContext && communityFilter && sessionContext.activeCommunity.id !== communityFilter) {
+    let isMemberOfTarget = false;
+    if (sessionContext && targetCommunityId) {
       try {
-        verifyCommunityAccess(sessionContext.user.id, communityFilter);
+        verifyCommunityAccess(sessionContext.user.id, targetCommunityId);
+        isMemberOfTarget = true;
       } catch {
-        return NextResponse.json(
-          { error: "Access denied to cross-community campaigns.", code: "CROSS_COMMUNITY_DENIED" },
-          { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
-        );
+        isMemberOfTarget = false;
+        // If an authenticated user explicitly requests another community where they have no membership, deny access
+        if (communityFilter && sessionContext.activeCommunity.id !== communityFilter) {
+          return NextResponse.json(
+            { error: "Access denied to cross-community campaigns.", code: "CROSS_COMMUNITY_DENIED" },
+            { status: 403, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+          );
+        }
       }
     }
 
@@ -68,6 +73,12 @@ export async function GET(request: NextRequest) {
           targetGroup: groupFilter || undefined,
         })
       : campaignStore.getAll();
+
+    // Privacy & Authorization Enforcement:
+    // Unauthenticated callers or non-members can ONLY see public campaigns; private campaigns are strictly suppressed.
+    if (!isMemberOfTarget && targetCommunityId) {
+      campaigns = campaigns.filter((c) => ("isPublic" in c ? c.isPublic !== false : true));
+    }
 
     if (!targetCommunityId) {
       if (statusFilter) {

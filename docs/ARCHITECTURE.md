@@ -659,11 +659,14 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 13.1 Durable Relational Database & Versioned Migrations (`src/lib/db/`)
+### 13.1 Durable Relational Database, Online Backup & Disaster Recovery (`src/lib/db/`)
 - **Engine Selection:** Embedded SQLite with Write-Ahead Logging (`PRAGMA journal_mode = WAL;`), full foreign-key constraints (`PRAGMA foreign_keys = ON;`), and connection busy timeout (`PRAGMA busy_timeout = 5000;`). Configurable via `DATABASE_PATH` (defaults to `data/breathewise.db`).
 - **Transaction Safety & Retry:** Multi-record mutations utilize `runInTransaction` with `BEGIN IMMEDIATE TRANSACTION` and automatic retry loops (up to 3 attempts with exponential jitter) upon encountering `SQLITE_BUSY`.
-- **Durability & Backup Procedures:** Dedicated backup procedure (`backupDatabase`) performs explicit WAL checkpointing (`PRAGMA wal_checkpoint(TRUNCATE);`) before copying data files to backup destinations.
-- **Node.js Runtime Enforcement:** All SQLite-dependent Next.js API routes explicitly declare `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"`, ensuring execution occurs strictly in standard Node.js environments rather than unsupported Edge workers.
+- **Concurrency-Safe Online Backup via `VACUUM INTO` (`backupDatabase`):**
+  - Uses SQLite's official `VACUUM INTO` statement to generate an atomic, consistent point-in-time snapshot under an internal read lock while concurrent writes continue to WAL.
+  - Stages the snapshot in a temporary file, validates database integrity (`PRAGMA integrity_check`) and foreign key consistency (`PRAGMA foreign_key_check`), and atomically promotes it via `fs.renameSync`. Partial files are automatically cleaned up on failure.
+- **Disaster Recovery & Restoration (`restoreDatabase`):** Validates snapshot integrity before restoring, gracefully closes connections, clears stale WAL companions, and replaces the database file.
+- **Node.js Runtime Enforcement:** Every single API route (all 20 of 20) explicitly declares `export const runtime = "nodejs"` and `export const dynamic = "force-dynamic"`, ensuring zero Edge runtime incompatibility.
 - **Versioned Migrations (`src/lib/db/migrations.ts`):** Managed via `schema_migrations` table:
   - Migration 1 (`001_initial_relational_schema`): DDL for `communities`, `users`, `community_memberships`, `sessions`, `campaigns`, `activities`, `participations`, and `audit_logs` with B-tree performance indexes.
   - Migration 2 (`002_seed_demo_communities_and_personas`): Seeds standard NCR communities (Anand Vihar Clean Air Alliance, Central Delhi Eco-Schools Network, Okhla Green Community Collective) and verifiable demo personas with PBKDF2 hashed credentials.
@@ -672,15 +675,20 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 
 ### 13.2 Cryptographic Authentication, Defense-in-Depth & RBAC (`src/lib/auth/`, `src/lib/security/`)
 - **Session Tokens:** 256-bit cryptographically random tokens (`node:crypto.randomBytes(32)`) hashed with SHA-256 before database storage.
-- **Password Security:** Salted PBKDF2 with HMAC-SHA-256:
-  - 210,000 iterations (OWASP/NIST SP 800-63B benchmarked work factor, configurable via `PBKDF2_ITERATIONS`).
-  - 32-byte (256-bit) cryptographically secure salt.
+- **Session Rotation & Lifecycle:** Logging in immediately invalidates any prior session token associated with client cookies or headers before issuing a fresh token. Server-side session expiration (`expires_at > now`) is strictly enforced.
+- **Password Security & ASVS 5.0 Work Factor:** Salted PBKDF2 with HMAC-SHA-256:
+  - **600,000 iterations** (OWASP Password Storage Cheat Sheet & ASVS 5.0 benchmarked work factor).
+  - **Production Floor Invariant:** `MIN_PRODUCTION_ITERATIONS = 600000` prevents environment variables from silently weakening security in production.
+  - 32-byte (256-bit) cryptographically secure salt per user.
+  - Self-describing hash format: `pbkdf2:sha256:<iterations>:<hashHex>`.
+  - **Transparent Rehash-on-Success Migration:** Automatically rehashes legacy 210,000 and 10,000 iteration hashes to modern 600,000 iteration format upon successful authentication.
   - Timing-safe comparison using `crypto.timingSafeEqual` with buffer length guards.
   - User account enumeration mitigation with dummy PBKDF2 work factor computation when an account is not found.
 - **Session Cookies:** HTTP-only, SameSite=Lax, secure cookies (`breathewise_session`) with 24-hour expiration, plus support for `Authorization: Bearer <token>` revocation.
 - **Rate Limiting & CSRF Protection:**
   - Token-bucket login rate limiter (`authRateLimiter`) capping authentication attempts to 10 requests per minute per client IP.
-  - CSRF origin validation (`validateCsrfOrigin`) verifying `Origin` and `Referer` headers against `Host` / `X-Forwarded-Host` on state-changing methods (`POST`, `PUT`, `PATCH`, `DELETE`).
+  - CSRF origin validation (`validateCsrfOrigin`) verifying `Origin` and `Referer` headers against trusted Host. Prevents Host Header Poisoning by validating against `ALLOWED_HOSTS` and rejecting unwhitelisted `X-Forwarded-Host` unless `TRUST_PROXY=true`.
+  - Rejects browser state-changing requests missing both Origin and Referer when session cookie is present in strict/production mode.
 - **Production Demo Authentication Isolation:**
   - In production (`NODE_ENV === "production"`), the 1-click persona switcher and default demo credentials (`*@breathewise.demo`) are strictly rejected with 403 Forbidden (`DEMO_MODE_DISABLED` / `DEMO_CREDENTIALS_BLOCKED`) unless explicitly overridden with `ALLOW_DEMO_AUTH="true"`.
 - **Role Hierarchy & Least Privilege:**
@@ -688,7 +696,9 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
   - `organizer` (Weight 3): Operational management (create/update campaigns, schedule activities, record contributions for members).
   - `contributor` (Weight 2): Voluntary member (record own participation, submit auditable corrections).
   - `viewer` (Weight 1): Read-only community member (view campaigns, activities, and deterministic analytics).
-- **Cross-Community Protection:** Server-side guard (`verifyCommunityAccess`) strictly validates that the authenticated user possesses an active membership in the target community before returning or modifying any community records.
+- **Community Isolation & Resource-ID Substitution Defense:**
+  - Private campaigns, activities, and analytics strictly require authentication and verified community membership (returning 401 UNAUTHORIZED or 403 CROSS_COMMUNITY_DENIED). Public campaigns and activities are accessible for community awareness.
+  - State-changing endpoints strictly reject body resource-ID substitutions (mismatched `campaignId`, `activityId`, or `recordId`) with 400 `RESOURCE_ID_MISMATCH`.
 
 ### 13.3 Structured Activities & Finite-State Lifecycle (`src/lib/community/activity-repository.ts`)
 - **Activity Entity:** Stable ID, parent campaign ID, community action reference (`COMMUNITY_ACTIONS`), title, operational instructions, designated role, start/end dates, target participant count, and resource requirements.
@@ -698,9 +708,9 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 ### 13.4 Voluntary Participation Ledger & Privacy Protections (`src/lib/community/participation-repository.ts`)
 - **Privacy Protections:** Participation records (`GET /api/community/participation`) are strictly protected:
   - Unauthenticated access is rejected (401 `UNAUTHORIZED`).
-  - Community membership is enforced (403 `FORBIDDEN`).
+  - Community membership is enforced (403 `CROSS_COMMUNITY_DENIED`).
   - Regular contributors and viewers may only view their own contribution history; querying another user's history (`?userId=...`) is restricted to community organizers and owners.
-- **Verification Integrity:** Client submissions cannot self-assign `independently_verified`. Clients may only specify `self_reported` or `organizer_recorded`; unauthorized attempts are rejected with 403 `UNAUTHORIZED_VERIFICATION_STATUS`.
+- **Verification Integrity:** Client submissions cannot self-assign `independently_verified`. Clients may only specify `self_reported` or `organizer_recorded`; unauthorized attempts are rejected with 400 `FORGED_VERIFICATION_STATUS`.
 - **Concurrency & Duplicate Submission Guard:**
   - Duplicate same-day contributions for the same activity and contribution type are checked inside atomic `BEGIN IMMEDIATE TRANSACTION` blocks.
   - Enforced at the database engine level via SQLite partial unique index `idx_participations_daily_unique`, eliminating concurrent submission race conditions.
@@ -718,12 +728,12 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 ## 14. Testing Strategy
 
 1. **Unit Testing (`tests/unit/`):**
-   - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 hashing, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
+   - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 600,000 work factor, hash migration, concurrency-safe online backup via `VACUUM INTO`, restoration integrity, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
    - Executed via Vitest with coverage reporting.
-   - 465 passing tests across 42 test suites.
+   - 484 passing tests across 42 test suites.
 2. **Integration Testing (`tests/integration/`):**
    - Validates server route handlers (`/api/auth/*`, `/api/community/*`, `/api/air-quality/*`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
-   - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, and partial failure resilience.
+   - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, resource-ID substitution defense, session rotation, and partial failure resilience.
 3. **End-to-End Testing (`tests/e2e/`):**
    - Playwright automated browser test suite verifying user journeys, responsive views, navigation transitions, and API health endpoints.
 
@@ -742,7 +752,7 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 465 passing tests across 42 suites)
+  - `npm run test` (Vitest unit and integration suites - 484 passing tests across 42 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
-- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`, `PBKDF2_ITERATIONS`, `ALLOW_DEMO_AUTH`) injected securely via container environment variables or cloud secret managers.
+- **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`, `PBKDF2_ITERATIONS`, `ALLOW_DEMO_AUTH`, `ALLOWED_HOSTS`, `TRUST_PROXY`) injected securely via container environment variables or cloud secret managers.
 
