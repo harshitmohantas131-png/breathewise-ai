@@ -2,7 +2,7 @@
 
 **Project:** BreatheWiseAI (*Breathe smarter. Live cleaner.*)  
 **Hackathon:** Google Prompt Wars Virtual Hackathon 2026 — Challenge 6  
-**Document Version:** 2.0.0 (Level 8.0.2 Final Security Closure & Deployment Integrity)  
+**Document Version:** 2.1.0 (Level 8.0.3 Final Integrity Verification)  
 **Classification:** Public Security Architecture & Threat Model
 
 ---
@@ -169,13 +169,21 @@ Ordinary file copying of SQLite files under active WAL journaling risks torn pag
 3. **Atomic Promotion:** The staging file is atomically renamed (`fs.renameSync`) to the destination backup path.
 4. **Failure Cleanup:** If an error occurs at any point during backup creation, the temporary staging file is automatically unlinked.
 
-### 7.3 Database Restoration Procedure (`restoreDatabase`)
-To restore a database snapshot:
-1. Pre-verifies the backup file using `PRAGMA integrity_check` and `PRAGMA foreign_key_check`. Corrupted backups are rejected.
-2. Closes the active database connection.
-3. Removes the target database file along with companion journal files (`<dbPath>-wal`, `<dbPath>-shm`).
-4. Copies the verified snapshot to the target database path.
-5. Reopens the database connection with WAL journaling and foreign keys re-enabled.
+### 7.3 Database Restoration & Rollback Integrity (`restoreDatabase`)
+To guarantee database recovery without risk of data loss or contamination:
+1. **Pre-verification:** Validates backup existence, non-zero file size, and runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check` on an isolated test connection. Empty or corrupted backups are rejected immediately before touching active storage.
+2. **Safe Connection Teardown & WAL Checkpointing:** Checkpoints pending WAL pages (`PRAGMA wal_checkpoint(TRUNCATE);`) and cleanly closes active SQLite connections.
+3. **Staging & Original Preservation:** 
+   - Copies backup to a temporary staging file (`<dbPath>.restore_stage.<timestamp>`) and pre-verifies its integrity.
+   - Preserves existing database files by renaming to rollback files (`<dbPath>.orig.<timestamp>`, `.orig-wal`, `.orig-shm`).
+4. **Stale Sidecar Elimination:** Explicitly removes any lingering or orphaned `<dbPath>-wal` and `<dbPath>-shm` companion files before opening the restored database, preventing stale write-ahead log pages from contaminating the restored snapshot.
+5. **Atomic Promotion & Post-Open Verification:**
+   - Promotes the verified staging file to `<dbPath>`.
+   - Opens the new connection, re-enforcing all SQLite pragmas (`PRAGMA foreign_keys = ON;`, `PRAGMA busy_timeout = 5000;`, `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`).
+   - Executes post-open `PRAGMA integrity_check;` and `PRAGMA foreign_key_check;`.
+6. **Automatic Rollback on Failure:**
+   - If any restoration or post-verification step throws an error, the engine automatically rolls back by cleaning up failed staging artifacts, recovering the preserved `<dbPath>.orig.<timestamp>` and companion sidecars, and reopening the original database.
+   - **Guaranteed Invariant:** A failed restoration attempt will NEVER destroy or corrupt the live database.
 
 ---
 

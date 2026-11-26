@@ -160,6 +160,115 @@ describe("Level 8.0.1: Security, Persistence, RBAC & Data Integrity Audit", () =
         backupDatabase(invalidPath);
       }).toThrow();
     });
+
+    it("safely prevents stale -wal and -shm files from contaminating restored data in file-based SQLite", () => {
+      const testDir = path.resolve(process.cwd(), "data/test-sidecars");
+      if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
+      const testDbFile = path.join(testDir, `sidecar-test-${Date.now()}.db`);
+      const backupFile = path.join(testDir, `sidecar-backup-${Date.now()}.db`);
+      const origDbPath = process.env.DATABASE_PATH;
+
+      try {
+        process.env.DATABASE_PATH = testDbFile;
+        resetDbConnection();
+        ensureDatabaseMigrated();
+
+        const db = getDb();
+        expect(db.prepare("PRAGMA journal_mode;").get()).toEqual({ journal_mode: "wal" });
+
+        // Backup baseline state
+        backupDatabase(backupFile);
+
+        // Safely close connection so Windows file locks on -shm are released
+        resetDbConnection();
+
+        // Intentionally create stale/bogus -wal and -shm companion files that must not contaminate restored DB
+        const staleWalFile = `${testDbFile}-wal`;
+        const staleShmFile = `${testDbFile}-shm`;
+        fs.writeFileSync(staleWalFile, "BOGUS_STALE_WAL_DATA_THAT_MUST_NOT_CORRUPT");
+        fs.writeFileSync(staleShmFile, "BOGUS_STALE_SHM_DATA");
+
+        // Restore from backup
+        const result = restoreDatabase(backupFile);
+        expect(result.success).toBe(true);
+
+        // Verify restored database passes integrity and was not contaminated
+        const restoredDb = getDb();
+        const integrity = restoredDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string };
+        expect(integrity.integrity_check).toBe("ok");
+        const fk = restoredDb.prepare("PRAGMA foreign_key_check;").all();
+        expect(fk).toHaveLength(0);
+
+        // Verify pragmas reopened correctly
+        const bt = restoredDb.prepare("PRAGMA busy_timeout;").get() as { timeout: number };
+        expect(bt.timeout).toBeGreaterThanOrEqual(5000);
+        const jm = restoredDb.prepare("PRAGMA journal_mode;").get() as { journal_mode: string };
+        expect(jm.journal_mode).toBe("wal");
+      } finally {
+        resetDbConnection();
+        if (origDbPath !== undefined) {
+          process.env.DATABASE_PATH = origDbPath;
+        } else {
+          delete process.env.DATABASE_PATH;
+        }
+        resetDbConnection();
+        ensureDatabaseMigrated();
+
+        [testDbFile, `${testDbFile}-wal`, `${testDbFile}-shm`, backupFile].forEach((f) => {
+          if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch {} }
+        });
+        if (fs.existsSync(testDir)) { try { fs.rmdirSync(testDir); } catch {} }
+      }
+    });
+
+    it("preserves the original database and safely rolls back when restoration fails on corrupted backup", () => {
+      const testDir = path.resolve(process.cwd(), "data/test-recovery");
+      if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
+      const testDbFile = path.join(testDir, `recovery-test-${Date.now()}.db`);
+      const corruptedBackup = path.join(testDir, `corrupt-backup-${Date.now()}.db`);
+      const origDbPath = process.env.DATABASE_PATH;
+
+      try {
+        process.env.DATABASE_PATH = testDbFile;
+        resetDbConnection();
+        ensureDatabaseMigrated();
+
+        const db = getDb();
+        const testUserId = `user-keep-${Date.now()}`;
+        db.prepare(`
+          INSERT INTO users (id, email, display_name, password_hash, salt, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(testUserId, "keep@test.demo", "Keep User", "hash", "salt", new Date().toISOString(), new Date().toISOString());
+
+        // Create a corrupted backup file (invalid sqlite file)
+        fs.writeFileSync(corruptedBackup, "NOT_A_VALID_SQLITE_FILE_CONTENT");
+
+        // Attempt restore from corrupted backup
+        expect(() => {
+          restoreDatabase(corruptedBackup);
+        }).toThrow();
+
+        // Verify original database was preserved and user still exists!
+        const recoveredDb = getDb();
+        const user = recoveredDb.prepare("SELECT id FROM users WHERE id = ?").get(testUserId) as { id: string } | undefined;
+        expect(user).toBeDefined();
+        expect(user?.id).toBe(testUserId);
+      } finally {
+        resetDbConnection();
+        if (origDbPath !== undefined) {
+          process.env.DATABASE_PATH = origDbPath;
+        } else {
+          delete process.env.DATABASE_PATH;
+        }
+        resetDbConnection();
+        ensureDatabaseMigrated();
+
+        [testDbFile, `${testDbFile}-wal`, `${testDbFile}-shm`, corruptedBackup].forEach((f) => {
+          if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch {} }
+        });
+        if (fs.existsSync(testDir)) { try { fs.rmdirSync(testDir); } catch {} }
+      }
+    });
   });
 
   describe("2. Authentication & PBKDF2 Modern Security Work Factor", () => {

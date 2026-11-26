@@ -46,6 +46,38 @@ class DatabaseConnection {
     DatabaseConnection.instance = null;
   }
 
+  private applyPragmas(db: DatabaseSyncType, isFile: boolean): void {
+    try {
+      db.exec("PRAGMA foreign_keys = ON;");
+      db.exec("PRAGMA busy_timeout = 5000;");
+      if (isFile) {
+        db.exec("PRAGMA journal_mode = WAL;");
+        db.exec("PRAGMA synchronous = NORMAL;");
+      }
+    } catch (err) {
+      console.error("[DatabaseConnection] Error applying SQLite pragmas:", err);
+    }
+  }
+
+  private safelyCloseConnection(): void {
+    if (this.db) {
+      try {
+        if (this.dbPath !== ":memory:") {
+          try {
+            this.db.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+          } catch {
+            // Best effort checkpoint during shutdown
+          }
+        }
+        this.db.close();
+      } catch (closeErr) {
+        console.warn("[DatabaseConnection] Error during database close:", closeErr);
+      } finally {
+        this.db = null;
+      }
+    }
+  }
+
   private initDatabase(): void {
     const configuredPath = process.env.DATABASE_PATH;
     const isVitest = Boolean(process.env.VITEST);
@@ -73,16 +105,7 @@ class DatabaseConnection {
     }
 
     // Configure SQLite pragmas for relational integrity, concurrency, and write-ahead logging
-    try {
-      this.db.exec("PRAGMA foreign_keys = ON;");
-      this.db.exec("PRAGMA busy_timeout = 5000;");
-      if (this.dbPath !== ":memory:") {
-        this.db.exec("PRAGMA journal_mode = WAL;");
-        this.db.exec("PRAGMA synchronous = NORMAL;");
-      }
-    } catch (err) {
-      console.error("[DatabaseConnection] Error applying initial pragmas:", err);
-    }
+    this.applyPragmas(this.db, this.dbPath !== ":memory:");
   }
 
   public getDatabase(): DatabaseSyncType {
@@ -206,70 +229,184 @@ class DatabaseConnection {
 
   /**
    * Restores the database from a verified backup snapshot.
-   * Closes active connections, cleans up stale WAL journals, copies the snapshot,
-   * and initializes a fresh connection.
+   * Guarantees:
+   * 1. Safely checkpoints and closes active connections before file operations.
+   * 2. Cleans up stale WAL sidecars (-wal, -shm) so old transactions cannot contaminate restored data.
+   * 3. Stages the backup and verifies PRAGMA integrity_check and foreign_key_check.
+   * 4. Recovery protection: If restoration fails, rolls back to original database files without data loss.
+   * 5. Reopens with complete PRAGMA configuration (foreign_keys, busy_timeout, WAL mode).
    */
   public restoreDatabase(backupPath: string): { success: boolean; path: string } {
     if (!fs.existsSync(backupPath)) {
       throw new Error(`Backup file '${backupPath}' does not exist.`);
     }
 
-    // Verify backup file integrity before applying
-    const verifyDb = new DatabaseSyncClass(backupPath);
-    const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
-    const fkViolations = verifyDb.prepare("PRAGMA foreign_key_check;").all();
-    verifyDb.close();
-
-    if (integrity?.integrity_check !== "ok" || (fkViolations && fkViolations.length > 0)) {
-      throw new Error("Cannot restore corrupted backup: integrity or foreign-key check failed.");
+    const stat = fs.statSync(backupPath);
+    if (stat.size === 0) {
+      throw new Error("Cannot restore empty backup file.");
     }
 
-    // Close active database connection
-    if (this.db) {
-      try {
-        this.db.close();
-      } catch {
-        // Ignore close error during teardown
+    // Verify backup file integrity in an isolated test connection before touching the active database
+    let verifyDb: DatabaseSyncType | null = null;
+    try {
+      verifyDb = new DatabaseSyncClass(backupPath);
+      const integrity = verifyDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+      const fkViolations = verifyDb.prepare("PRAGMA foreign_key_check;").all();
+      if (integrity?.integrity_check !== "ok" || (fkViolations && fkViolations.length > 0)) {
+        throw new Error("Cannot restore corrupted backup: integrity or foreign-key check failed.");
       }
-      this.db = null;
+    } finally {
+      if (verifyDb) {
+        try { verifyDb.close(); } catch {}
+      }
     }
 
     if (this.dbPath === ":memory:") {
-      // For in-memory database, reopen fresh :memory: and copy schema & data via ATTACH
-      this.db = new DatabaseSyncClass(":memory:");
+      // For in-memory database: stage in a temporary memory instance, populate and verify before swapping
+      const newDb = new DatabaseSyncClass(":memory:");
+      this.applyPragmas(newDb, false);
       const normalizedBackup = backupPath.replace(/\\/g, "/");
-      this.db.exec(`ATTACH DATABASE '${normalizedBackup}' AS backup_source;`);
-      const tables = this.db
-        .prepare("SELECT name, sql FROM backup_source.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-        .all() as Array<{ name: string; sql: string }>;
-      for (const t of tables) {
-        this.db.exec(t.sql);
-        this.db.exec(`INSERT INTO main.${t.name} SELECT * FROM backup_source.${t.name};`);
+
+      try {
+        newDb.exec(`ATTACH DATABASE '${normalizedBackup}' AS backup_source;`);
+        const tables = newDb
+          .prepare("SELECT name, sql FROM backup_source.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
+          .all() as Array<{ name: string; sql: string }>;
+        for (const t of tables) {
+          newDb.exec(t.sql);
+          newDb.exec(`INSERT INTO main.${t.name} SELECT * FROM backup_source.${t.name};`);
+        }
+        newDb.exec("DETACH DATABASE backup_source;");
+
+        const postInteg = newDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+        const postFk = newDb.prepare("PRAGMA foreign_key_check;").all();
+        if (postInteg?.integrity_check !== "ok" || (postFk && postFk.length > 0)) {
+          throw new Error("In-memory restored database failed integrity or foreign-key verification.");
+        }
+
+        // Swap active database safely
+        this.safelyCloseConnection();
+        this.db = newDb;
+        return { success: true, path: ":memory:" };
+      } catch (err) {
+        try { newDb.close(); } catch {}
+        throw new Error(`In-memory database restoration failed: ${err instanceof Error ? err.message : String(err)}`);
       }
-      this.db.exec("DETACH DATABASE backup_source;");
-      return { success: true, path: ":memory:" };
     }
 
-    // Clean up current database file and lingering WAL companion files
-    if (fs.existsSync(this.dbPath)) {
-      fs.unlinkSync(this.dbPath);
-    }
+    // File-based restoration with staging, atomic promotion, stale sidecar sanitization, and rollback protection
+    const timestamp = Date.now();
+    const stagingPath = `${this.dbPath}.restore_stage.${timestamp}`;
+    const origBackup = `${this.dbPath}.orig.${timestamp}`;
+    const origWal = `${this.dbPath}-wal.orig.${timestamp}`;
+    const origShm = `${this.dbPath}-shm.orig.${timestamp}`;
     const walFile = `${this.dbPath}-wal`;
     const shmFile = `${this.dbPath}-shm`;
-    if (fs.existsSync(walFile)) {
-      try { fs.unlinkSync(walFile); } catch {}
+
+    try {
+      // Step 1: Stage backup copy and verify staged snapshot
+      fs.copyFileSync(backupPath, stagingPath);
+      const verifyStage = new DatabaseSyncClass(stagingPath);
+      const stageInteg = verifyStage.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+      const stageFk = verifyStage.prepare("PRAGMA foreign_key_check;").all();
+      verifyStage.close();
+
+      if (stageInteg?.integrity_check !== "ok" || (stageFk && stageFk.length > 0)) {
+        throw new Error("Staged backup file failed integrity or foreign-key verification.");
+      }
+
+      // Step 2: Safely close active connection with WAL checkpoint
+      this.safelyCloseConnection();
+
+      // Step 3: Move original database and sidecars to rollback staging locations
+      if (fs.existsSync(this.dbPath)) {
+        fs.renameSync(this.dbPath, origBackup);
+      }
+      if (fs.existsSync(walFile)) {
+        try { fs.renameSync(walFile, origWal); } catch {}
+      }
+      if (fs.existsSync(shmFile)) {
+        try { fs.renameSync(shmFile, origShm); } catch {}
+      }
+
+      // Step 4: Promote verified staged file to primary database path
+      fs.renameSync(stagingPath, this.dbPath);
+
+      // Step 5: Guarantee NO stale -wal or -shm sidecar files remain to contaminate restored data
+      if (fs.existsSync(walFile)) {
+        try { fs.unlinkSync(walFile); } catch {}
+      }
+      if (fs.existsSync(shmFile)) {
+        try { fs.unlinkSync(shmFile); } catch {}
+      }
+
+      // Step 6: Reopen connection and verify pragmas and post-restore integrity
+      const restoredDb = new DatabaseSyncClass(this.dbPath);
+      this.applyPragmas(restoredDb, true);
+
+      const postInteg = restoredDb.prepare("PRAGMA integrity_check;").get() as { integrity_check?: string } | undefined;
+      const postFk = restoredDb.prepare("PRAGMA foreign_key_check;").all();
+      if (postInteg?.integrity_check !== "ok" || (postFk && postFk.length > 0)) {
+        throw new Error("Restored database failed post-open integrity or foreign-key check.");
+      }
+      this.db = restoredDb;
+
+      // Restoration succeeded: remove temporary rollback preservation files
+      if (fs.existsSync(origBackup)) {
+        try { fs.unlinkSync(origBackup); } catch {}
+      }
+      if (fs.existsSync(origWal)) {
+        try { fs.unlinkSync(origWal); } catch {}
+      }
+      if (fs.existsSync(origShm)) {
+        try { fs.unlinkSync(origShm); } catch {}
+      }
+
+      return { success: true, path: this.dbPath };
+    } catch (err) {
+      // FAILURE ROLLBACK: Restore original database and sidecars if restore failed
+      console.error("[DatabaseConnection] Restore failed, rolling back to original database:", err);
+
+      if (this.db) {
+        try { this.db.close(); } catch {}
+        this.db = null;
+      }
+      if (fs.existsSync(this.dbPath)) {
+        try { fs.unlinkSync(this.dbPath); } catch {}
+      }
+      if (fs.existsSync(walFile)) {
+        try { fs.unlinkSync(walFile); } catch {}
+      }
+      if (fs.existsSync(shmFile)) {
+        try { fs.unlinkSync(shmFile); } catch {}
+      }
+      if (fs.existsSync(stagingPath)) {
+        try { fs.unlinkSync(stagingPath); } catch {}
+      }
+
+      // Recover original files
+      if (fs.existsSync(origBackup)) {
+        try { fs.renameSync(origBackup, this.dbPath); } catch {}
+      }
+      if (fs.existsSync(origWal)) {
+        try { fs.renameSync(origWal, walFile); } catch {}
+      }
+      if (fs.existsSync(origShm)) {
+        try { fs.renameSync(origShm, shmFile); } catch {}
+      }
+
+      // Reopen original connection
+      try {
+        if (fs.existsSync(this.dbPath)) {
+          this.db = new DatabaseSyncClass(this.dbPath);
+          this.applyPragmas(this.db, true);
+        }
+      } catch (reopenErr) {
+        console.error("[DatabaseConnection] Failed to reopen original database during rollback:", reopenErr);
+      }
+
+      throw new Error(`Database restoration failed, safely rolled back: ${err instanceof Error ? err.message : String(err)}`);
     }
-    if (fs.existsSync(shmFile)) {
-      try { fs.unlinkSync(shmFile); } catch {}
-    }
-
-    // Copy backup snapshot to main database path
-    fs.copyFileSync(backupPath, this.dbPath);
-
-    // Reopen connection and verify WAL & foreign keys
-    this.getDatabase();
-
-    return { success: true, path: this.dbPath };
   }
 }
 

@@ -730,7 +730,7 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 1. **Unit Testing (`tests/unit/`):**
    - Fast, deterministic tests verifying mathematical models, database persistence across restarts, migrations, authentication sessions, PBKDF2 600,000 work factor, hash migration, concurrency-safe online backup via `VACUUM INTO`, restoration integrity, RBAC authorization, lifecycle state machines, duplicate prevention, and Scope 1/2 vs 3 carbon separation.
    - Executed via Vitest with coverage reporting.
-   - 484 passing tests across 42 test suites.
+   - 493 passing tests across 42 test suites.
 2. **Integration Testing (`tests/integration/`):**
    - Validates server route handlers (`/api/auth/*`, `/api/community/*`, `/api/air-quality/*`, `/api/daily-routine`, `/api/indoor-air`, `/api/sustainable-impact`).
    - Verifies 32 KB payload bounds, token-bucket rate limiting, cross-community isolation, role authorization, resource-ID substitution defense, session rotation, and partial failure resilience.
@@ -752,7 +752,7 @@ Level 8.0 upgrades BreatheWiseAI from temporary in-memory coordination into an e
 - **Build Pipeline:**
   - `npm run typecheck` (zero TypeScript errors)
   - `npm run lint` (ESLint Next.js core web vitals check)
-  - `npm run test` (Vitest unit and integration suites - 484 passing tests across 42 suites)
+  - `npm run test` (Vitest unit and integration suites - 493 passing tests across 42 suites)
   - `npm run build` (Next.js optimized standalone production bundle)
 - **Environment Management:** Production secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`, `DATABASE_PATH`, `PBKDF2_ITERATIONS`, `ALLOW_DEMO_AUTH`, `ALLOWED_HOSTS`, `TRUST_PROXY`) injected securely via container environment variables or cloud secret managers.
 
