@@ -87,6 +87,14 @@ export class PredictiveRiskEngine {
         assessmentTimestamp: nowIso,
         targetHorizon: horizon,
         targetTimestamp,
+        observedAveragingPeriod: "1h_instantaneous",
+        projectedAveragingPeriod: `${horizon}_point_projection`,
+        cpcbAveragingEligibility: {
+          isEligible: false,
+          status: "ineligible_short_term",
+          explanation:
+            "CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point estimates cannot be certified as official CPCB 24-hour sub-indices.",
+        },
         riskClassification: "indeterminate",
         currentObservedCondition: currentDesc,
         observedCPCBPM25Category: observedCPCBLabel,
@@ -159,6 +167,14 @@ export class PredictiveRiskEngine {
       assessmentTimestamp: nowIso,
       targetHorizon: horizon,
       targetTimestamp,
+      observedAveragingPeriod: "1h_instantaneous",
+      projectedAveragingPeriod: `${horizon}_point_projection`,
+      cpcbAveragingEligibility: {
+        isEligible: false,
+        status: "ineligible_short_term",
+        explanation:
+          `CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point projections (${horizon}) cannot be certified as official CPCB 24-hour sub-indices.`,
+      },
       riskClassification: riskClass,
       currentObservedCondition: currentDesc,
       observedCPCBPM25Category: observedCPCBLabel,

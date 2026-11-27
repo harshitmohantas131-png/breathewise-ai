@@ -26,6 +26,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     limit: url.searchParams.get("limit") || "48",
     stepHours: url.searchParams.get("stepHours") || "1",
     minPaired: url.searchParams.get("minPaired") || "3",
+    targetToleranceMinutes: url.searchParams.get("targetToleranceMinutes") || undefined,
   };
 
   const parsed = QueryBacktestSchema.safeParse(rawParams);
@@ -36,7 +37,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const { locationId, pollutant, horizon, limit, stepHours, minPaired } = parsed.data;
+  const { locationId, pollutant, horizon, limit, stepHours, minPaired, targetToleranceMinutes } = parsed.data;
 
   const locMeta = COMMUNITY_MONITORING_LOCATIONS.find((l) => l.id === locationId);
   const geographicReference = locMeta ? `${locMeta.name} (${locMeta.neighborhood})` : locationId;
@@ -55,6 +56,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     options: {
       stepHours,
       minPairedSamplesForMetrics: minPaired,
+      targetToleranceMinutes,
     },
   });
 

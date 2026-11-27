@@ -1069,6 +1069,46 @@ Level 10.0.1 conducts a strict scientific integrity, environmental benchmark, un
 - **MAE & RMSE Thresholds:** Reports Mean Absolute Error and Root Mean Square Error ONLY when paired sample count $N \ge 3$. If $N < 3$, metrics are withheld with explicit insufficient validation data disclosures.
 - **API Integration:** Exposed via `GET /api/predictive/backtest`.
 
+---
+
+## 21. Level 10.0.2 — Forecast Validation, Averaging-Period Integrity & Final Scientific Verification
+
+Level 10.0.2 resolves remaining environmental benchmark, averaging-period, retrospective validation, and Git verification gaps:
+
+### 21.1 Correct US EPA 2018 PM2.5 Breakpoints (7 Distinct Bands)
+- **Authoritative Standard:** 40 CFR Part 58, Appendix G, Table 2 (2018 TAD EPA-454/B-18-007). Does not mix with 2024 revisions to the annual primary standard.
+- **Complete 7-Tier AQI Structure:**
+  - `Band 1 (0.0 – 12.0 µg/m³)`: **Good** (AQI 0–50)
+  - `Band 2 (12.1 – 35.4 µg/m³)`: **Moderate** (AQI 51–100)
+  - `Band 3 (35.5 – 55.4 µg/m³)`: **Unhealthy for Sensitive Groups** (AQI 101–150)
+  - `Band 4 (55.5 – 150.4 µg/m³)`: **Unhealthy** (AQI 151–200)
+  - `Band 5 (150.5 – 250.4 µg/m³)`: **Very Unhealthy** (AQI 201–300)
+  - `Band 6 (250.5 – 350.4 µg/m³)`: **Hazardous (AQI 301–400)** (tier_1_301_400)
+  - `Band 7 (350.5 – 500.4 µg/m³)`: **Hazardous (AQI 401–500)** (tier_2_401_500)
+  - `Beyond (Above 500.4 µg/m³)`: **Hazardous (Beyond AQI 500)**
+- **Decimal Boundary Transitions:** Verified all decimal boundaries (12.0 vs 12.1, 35.4 vs 35.5, 55.4 vs 55.5, 150.4 vs 150.5, 250.4 vs 250.5, 350.4 vs 350.5, 500.4 vs 500.5).
+
+### 21.2 CPCB Averaging-Period Integrity & Completeness Safeguards
+- **Mandatory 24-Hour Averaging Standard:** CPCB NAQI concentration breakpoints apply exclusively to 24-hour average concentrations.
+- **Short-Term Telemetry Ineligibility:** Point estimates or short-term multi-hour (<24h) projections are classified with `cpcbEligibilityStatus: "ineligible_short_term_projection"`.
+- **75% Data Completeness Rule:** A 24-hour average requires at least 18 hourly observations out of 24 (75% coverage). If $N < 18$, the average is marked `ineligible_insufficient_coverage`.
+- **No Data Fabrication:** Missing hourly telemetry is NEVER fabricated or interpolated.
+- **Observed vs Projected 24-Hour Averages:**
+  - `computeObserved24HourAverage`: Evaluates historical 24-hour window completeness and arithmetic mean.
+  - `computeProjected24HourAverage`: Computes time-integrated mean of deterministic damped trajectory only when the horizon covers 24 hours. Shorter horizons (6h, 12h) are designated ineligible.
+
+### 21.3 Multi-Tier Retrospective Validation Status Framework
+- **Walk-Forward Rolling-Origin Evaluation:** Monotonically advances evaluation origin $T_{\text{eval}}$ without future-data leakage or duplicate windows.
+- **Cohort Homogeneity Invariants:** Rejects cohorts mixing disparate stations, pollutants, units, or averaging periods.
+- **Configurable Cadence Matching Tolerance:** Uses $\pm 45$ min (75% of 1-hour cadence) by default, capturing sensor reporting jitter while preventing overlapping adjacent hourly bins.
+- **4 Distinct Validation Statuses:**
+  1. `insufficient_validation_data` ($N < 3$): MAE, RMSE, and MBE are strictly withheld.
+  2. `exploratory_metrics` ($3 \le N < 12$): Arithmetic metrics calculated; flagged as exploratory with uncertified forecast skill.
+  3. `validation_data_available` ($12 \le N < 24$): Multi-window operational error characteristics.
+  4. `performance_evaluated` ($N \ge 24$): Comprehensive sample depth across rolling-origin diurnal cycles.
+- **Sample Accounting:** Discloses total windows, eligible runs, paired evaluations, missing target observations, and excluded samples.
+
+
 
 
 

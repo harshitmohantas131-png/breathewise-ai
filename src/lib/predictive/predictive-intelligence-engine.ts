@@ -7,6 +7,11 @@ import {
   IllustrativeUncertaintyRange,
 } from "@/types/predictive";
 import { TrendAnalysisEngine } from "./trend-analysis-engine";
+import {
+  computeObserved24HourAverage,
+  computeProjected24HourAverage,
+  validateCPCBAveragingPeriodEligibility,
+} from "./benchmark-registry";
 
 export const PREDICTION_METHODOLOGY_NAME = "Deterministic Recency-Weighted Trend Projection";
 export const PREDICTION_METHODOLOGY_VERSION = "1.0.1";
@@ -221,10 +226,17 @@ export class PredictiveIntelligenceEngine {
         inputSnapshot,
         methodology: PREDICTION_METHODOLOGY_NAME,
         methodologyVersion: PREDICTION_METHODOLOGY_VERSION,
+        averagingPeriod: "instantaneous_point_projection",
+        is24HourAverage: false,
+        cpcbEligibilityStatus: "ineligible_short_term_projection",
+        cpcbEligibilityJustification:
+          "CPCB NAQI PM2.5 sub-index breakpoints strictly require a 24-hour average. Instantaneous or short-term point projections cannot be classified under the CPCB 24-hour standard.",
         isEligible: false,
         predictedValue: null,
         baselineValue: validObs.length > 0 ? validObs[validObs.length - 1].value : null,
         predictedChangePercent: null,
+        observed24HourAverage: null,
+        projected24HourAverage: null,
         trendClassification: trendAnalysis.trend,
         confidenceClassification: "insufficient_evidence",
         confidenceJustification: `Prediction withheld due to empirical limitations: ${limitations.join("; ")}`,
@@ -318,11 +330,23 @@ export class PredictiveIntelligenceEngine {
       justification = `Low observational evidence quality: Limited observation depth (count: ${count}, span: ${spanHours.toFixed(1)}h), larger temporal gaps (${maxGap.toFixed(1)}h), uncalibrated sensors, or elevated volatility (CV: ${(cv * 100).toFixed(1)}%).`;
     }
 
+    // 6. 24-Hour Averaging Computations (CPCB Averaging-Period Integrity)
+    const observed24h = computeObserved24HourAverage(validObs, generationTime);
+    const projected24h = computeProjected24HourAverage({
+      baselineValue,
+      slopePerHour: slope,
+      dampingFactor: rules.dampingFactor,
+      horizonHours,
+    });
+
     limitations.push(
       `Baseline deterministic projection calculated with an application-defined ${Math.round(rules.dampingFactor * 100)}% horizon damping factor. This factor is an empirical heuristic to attenuate extrapolation error over longer horizons, not a calibrated physical law.`
     );
     limitations.push(
       uncertaintyRange.disclaimer
+    );
+    limitations.push(
+      "CPCB NAQI PM2.5 sub-index breakpoints strictly require a 24-hour average concentration (with >= 18 hours coverage). Instantaneous or short-term point forecasts are ineligible for official 24-hour CPCB sub-index classification."
     );
     limitations.push(
       "Unanticipated meteorological shifts (e.g. abrupt wind shifts, sudden precipitation, regional biomass plumes) can rapidly decouple actual concentrations from baseline trend projections."
@@ -342,10 +366,32 @@ export class PredictiveIntelligenceEngine {
       inputSnapshot,
       methodology: PREDICTION_METHODOLOGY_NAME,
       methodologyVersion: PREDICTION_METHODOLOGY_VERSION,
+      averagingPeriod: "instantaneous_point_projection",
+      is24HourAverage: false,
+      cpcbEligibilityStatus: "ineligible_short_term_projection",
+      cpcbEligibilityJustification:
+        `CPCB NAQI PM2.5 sub-index breakpoints strictly require a 24-hour average. Instantaneous or short-term point projections (${horizon}) cannot be classified under the CPCB 24-hour standard.`,
       isEligible: true,
       predictedValue,
       baselineValue: Math.round(baselineValue * 10) / 10,
       predictedChangePercent,
+      observed24HourAverage: observed24h.isEligible
+        ? {
+            value: observed24h.value!,
+            sampleCount: observed24h.sampleCount,
+            coveragePercent: observed24h.coveragePercent,
+            isEligible: true,
+          }
+        : null,
+      projected24HourAverage: projected24h.isEligible
+        ? {
+            value: projected24h.value!,
+            sampleCount: projected24h.sampleCount,
+            coveragePercent: projected24h.coveragePercent,
+            isEligible: true,
+            calculationMethod: projected24h.calculationMethod,
+          }
+        : null,
       trendClassification: trendAnalysis.trend,
       confidenceClassification: confidence,
       confidenceJustification: justification,

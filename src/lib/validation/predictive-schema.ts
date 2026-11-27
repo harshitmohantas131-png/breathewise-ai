@@ -66,6 +66,7 @@ export const QueryBacktestSchema = z.object({
   limit: z.coerce.number().int().min(4).max(200).default(48),
   stepHours: z.coerce.number().int().min(1).max(12).default(1),
   minPaired: z.coerce.number().int().min(1).max(50).default(3),
+  targetToleranceMinutes: z.coerce.number().int().min(5).max(180).optional(),
 });
 
 export type GeneratePredictionInput = z.infer<typeof GeneratePredictionSchema>;

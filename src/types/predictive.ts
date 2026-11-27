@@ -67,6 +67,12 @@ export type WetScavengingPotential =
   | "high"
   | "indeterminate";
 
+export type ValidationStatus =
+  | "insufficient_validation_data"
+  | "exploratory_metrics"
+  | "validation_data_available"
+  | "performance_evaluated";
+
 export interface WeatherInfluenceData {
   source: string;
   freshness: "fresh" | "stale" | "historical";
@@ -94,6 +100,7 @@ export interface ObservationDataPoint {
   scale: string;
   methodology: string;
   calibrationState?: string | null;
+  averagingPeriod?: string;
   dataFreshness: "fresh" | "stale" | "historical";
   geographicReference: string;
 }
@@ -163,6 +170,23 @@ export interface PredictiveForecast {
   inputSnapshot: InputObservationSnapshot;
   methodology: string;
   methodologyVersion: string;
+  averagingPeriod?: string;
+  is24HourAverage?: boolean;
+  cpcbEligibilityStatus?: string;
+  cpcbEligibilityJustification?: string;
+  observed24HourAverage?: {
+    value: number;
+    sampleCount: number;
+    coveragePercent: number;
+    isEligible: boolean;
+  } | null;
+  projected24HourAverage?: {
+    value: number;
+    sampleCount: number;
+    coveragePercent: number;
+    isEligible: boolean;
+    calculationMethod: string;
+  } | null;
   isEligible: boolean;
   predictedValue: number | null;
   baselineValue: number | null;
@@ -189,6 +213,13 @@ export interface PredictiveRiskAssessment {
   assessmentTimestamp: string;
   targetHorizon: PredictionHorizon;
   targetTimestamp: string;
+  observedAveragingPeriod?: string;
+  projectedAveragingPeriod?: string;
+  cpcbAveragingEligibility?: {
+    isEligible: boolean;
+    status: string;
+    explanation: string;
+  };
   riskClassification: PredictiveRiskClassification;
   currentObservedCondition: string;
   observedCPCBPM25Category?: string;
@@ -267,7 +298,10 @@ export interface BacktestMetrics {
   meanAbsoluteError: number | null;
   rootMeanSquareError: number | null;
   meanBiasError: number | null;
+  validationStatus: ValidationStatus;
+  validationStatusDescription: string;
   hasSufficientValidationData: boolean;
+  isPerformanceEvaluated: boolean;
   insufficientDataReason?: string | null;
 }
 
@@ -276,7 +310,11 @@ export interface HistoricalBacktestReport {
   geographicReference: string;
   pollutant: string;
   horizon: PredictionHorizon;
+  averagingPeriod: string;
+  monitoringStation: string;
   validationType: "retrospective_backtesting";
+  validationStatus: ValidationStatus;
+  validationStatusDescription: string;
   observationSource: string;
   measurementMethodology: string;
   totalWindowsEvaluated: number;
@@ -284,6 +322,13 @@ export interface HistoricalBacktestReport {
   pairedSampleCount: number;
   missingTargetCount: number;
   excludedSamplesCount: number;
+  validationWindow: {
+    startTimestamp: string | null;
+    endTimestamp: string | null;
+    durationHours: number;
+  };
+  cadenceToleranceMinutes: number;
+  cadenceToleranceJustification: string;
   metrics: BacktestMetrics;
   windows: BacktestEvaluationWindow[];
   provenanceDisclaimer: string;

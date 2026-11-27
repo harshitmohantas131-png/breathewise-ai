@@ -8,6 +8,7 @@ import {
   TrendAnalysisResult,
   ObservationDataPoint,
   PredictionHorizon,
+  HistoricalBacktestReport,
 } from "@/types/predictive";
 import {
   Activity,
@@ -75,6 +76,7 @@ export function PredictiveDashboardShell() {
   const [riskAssessment, setRiskAssessment] = useState<PredictiveRiskAssessment | null>(null);
   const [recommendations, setRecommendations] = useState<PredictiveRecommendation[]>([]);
   const [history, setHistory] = useState<Array<{ forecast: PredictiveForecast; riskAssessment: PredictiveRiskAssessment | null }>>([]);
+  const [backtestReport, setBacktestReport] = useState<HistoricalBacktestReport | null>(null);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -111,6 +113,18 @@ export function PredictiveDashboardShell() {
       if (histRes.ok) {
         const histData = await histRes.json();
         setHistory(histData.history || []);
+      }
+
+      // 4. Fetch retrospective backtesting report
+      const btRes = await fetch(
+        `/api/predictive/backtest?locationId=${selectedLocation}&horizon=${selectedHorizon}&limit=48`,
+        {
+          headers: { "x-demo-user-id": selectedPersona.id },
+        }
+      );
+      if (btRes.ok) {
+        const btData = await btRes.json();
+        setBacktestReport(btData);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load predictive intelligence telemetry.";
@@ -300,7 +314,10 @@ export function PredictiveDashboardShell() {
           </div>
           {riskAssessment?.observedCPCBPM25Category && (
             <div className="text-[11px] font-semibold text-charcoal-700">
-              CPCB Tier: {riskAssessment.observedCPCBPM25Category} | EPA: {riskAssessment.observedUSEPAPM25Category || "N/A"}
+              CPCB Tier (Short-term): {riskAssessment.observedCPCBPM25Category} | EPA: {riskAssessment.observedUSEPAPM25Category || "N/A"}
+              <span className="block text-[10px] text-muted-foreground font-normal">
+                (Ineligible for official 24-hr CPCB sub-index: requires verified 24h averaging)
+              </span>
             </div>
           )}
           <p className="text-xs text-muted-foreground flex items-center gap-1">
@@ -341,7 +358,7 @@ export function PredictiveDashboardShell() {
         {/* Card 3: Near-Term Projected Value */}
         <div className="p-5 rounded-xl border border-border/70 bg-card shadow-sm space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <span>{selectedHorizon} Deterministic Forecast</span>
+            <span>{selectedHorizon} Point Forecast (Instantaneous)</span>
             <span
               className={cn(
                 "px-2 py-0.5 rounded text-[10px] font-bold uppercase",
@@ -362,6 +379,16 @@ export function PredictiveDashboardShell() {
           {forecast?.uncertaintyRange && (
             <div className="text-[11px] font-semibold text-charcoal-700">
               Range: {forecast.uncertaintyRange.rangeMin} – {forecast.uncertaintyRange.rangeMax} {forecast.unit} (Illustrative Uncalibrated Range)
+            </div>
+          )}
+          {forecast?.observed24HourAverage && (
+            <div className="text-[10px] text-muted-foreground">
+              Observed 24h Avg: {forecast.observed24HourAverage.value.toFixed(1)} {forecast.unit} ({forecast.observed24HourAverage.coveragePercent}% coverage)
+            </div>
+          )}
+          {forecast?.projected24HourAverage && (
+            <div className="text-[10px] text-muted-foreground">
+              Projected 24h Avg: {forecast.projected24HourAverage.value.toFixed(1)} {forecast.unit} (Integrated)
             </div>
           )}
           <p className="text-xs text-muted-foreground">
@@ -648,7 +675,85 @@ export function PredictiveDashboardShell() {
         </p>
       </div>
 
-      {/* 7. Historical Predictions Log */}
+      {/* 7. Retrospective Model Backtesting & Validation Status */}
+      {backtestReport && (
+        <div className="p-5 rounded-xl border border-border/70 bg-card shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-forest-700" />
+              <div>
+                <h4 className="text-sm font-bold text-foreground">
+                  Retrospective Model Backtesting & Forecast Validation
+                </h4>
+                <p className="text-xs text-muted-foreground">
+                  Walk-forward rolling-origin evaluation without future-data leakage ({backtestReport.horizon} Horizon).
+                </p>
+              </div>
+            </div>
+            <span
+              className={cn(
+                "px-2.5 py-1 rounded text-xs font-bold uppercase tracking-wider self-start sm:self-auto",
+                backtestReport.validationStatus === "performance_evaluated"
+                  ? "bg-emerald-100 text-emerald-800 border border-emerald-300"
+                  : backtestReport.validationStatus === "validation_data_available"
+                  ? "bg-purple-100 text-purple-800 border border-purple-300"
+                  : backtestReport.validationStatus === "exploratory_metrics"
+                  ? "bg-blue-100 text-blue-800 border border-blue-300"
+                  : "bg-amber-100 text-amber-800 border border-amber-300"
+              )}
+            >
+              {backtestReport.validationStatus.replace(/_/g, " ")}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
+              <span className="text-muted-foreground block text-[11px]">Paired Evaluations</span>
+              <span className="text-lg font-extrabold text-foreground">{backtestReport.pairedSampleCount}</span>
+              <span className="text-[10px] text-muted-foreground block">Ground-truth matched</span>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
+              <span className="text-muted-foreground block text-[11px]">Mean Absolute Error</span>
+              <span className="text-lg font-extrabold text-foreground">
+                {backtestReport.metrics.meanAbsoluteError != null
+                  ? `${backtestReport.metrics.meanAbsoluteError} µg/m³`
+                  : "Withheld (N < 3)"}
+              </span>
+              <span className="text-[10px] text-muted-foreground block">
+                {backtestReport.metrics.hasSufficientValidationData ? "Calculated on paired pairs" : "Insufficient sample size"}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
+              <span className="text-muted-foreground block text-[11px]">Root Mean Square Error</span>
+              <span className="text-lg font-extrabold text-foreground">
+                {backtestReport.metrics.rootMeanSquareError != null
+                  ? `${backtestReport.metrics.rootMeanSquareError} µg/m³`
+                  : "Withheld (N < 3)"}
+              </span>
+              <span className="text-[10px] text-muted-foreground block">
+                {backtestReport.metrics.hasSufficientValidationData ? "Penalizes large errors" : "Insufficient sample size"}
+              </span>
+            </div>
+            <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
+              <span className="text-muted-foreground block text-[11px]">Missing / Excluded</span>
+              <span className="text-lg font-extrabold text-foreground">
+                {backtestReport.missingTargetCount} / {backtestReport.excludedSamplesCount}
+              </span>
+              <span className="text-[10px] text-muted-foreground block">Missing target / Ineligible window</span>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
+            <p className="font-semibold text-charcoal-800">Validation Status Note:</p>
+            <p>{backtestReport.validationStatusDescription}</p>
+            <p className="text-[11px] text-muted-foreground">
+              Cadence Matching: {backtestReport.cadenceToleranceJustification}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Historical Predictions Log */}
       {history.length > 0 && (
         <div className="p-5 rounded-xl border border-border/70 bg-card shadow-sm space-y-3">
           <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
