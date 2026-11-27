@@ -532,6 +532,7 @@ const MIGRATIONS: Migration[] = [
           original_unit TEXT NOT NULL,
           original_scale TEXT NOT NULL CHECK (original_scale IN ('cpcb_naqi', 'us_epa_aqi', 'openweather_index', 'raw_concentration')),
           methodology TEXT NOT NULL CHECK (methodology IN ('regulatory_reference_station', 'indicative_low_cost_sensor', 'numerical_atmospheric_model', 'manual_self_reported')),
+          calibration_state TEXT,
           averaging_interval TEXT,
           data_freshness TEXT NOT NULL CHECK (data_freshness IN ('fresh', 'stale', 'historical')),
           source_attribution TEXT NOT NULL,
@@ -946,6 +947,17 @@ const MIGRATIONS: Migration[] = [
             statistical_interpretation = 'Descriptive cohort comparison only. Observational air quality telemetry does not satisfy parametric independence assumptions; no causal confidence intervals or statistical significance are claimed.'
         WHERE intervention_id IN ('intv-anand-vihar-anti-burning', 'intv-delhi-school-zero-idling')
       `).run();
+    },
+  },
+  {
+    version: 6,
+    name: "006_observation_calibration_state",
+    up: () => {
+      const db = getDb();
+      const obsCols = db.prepare("PRAGMA table_info(environmental_observations)").all() as Array<{ name: string }>;
+      if (!obsCols.some((c) => c.name === "calibration_state")) {
+        db.exec("ALTER TABLE environmental_observations ADD COLUMN calibration_state TEXT;");
+      }
     },
   },
 ];

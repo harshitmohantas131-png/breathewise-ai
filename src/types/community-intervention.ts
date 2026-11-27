@@ -78,6 +78,7 @@ export interface EnvironmentalObservation {
   originalUnit: string; // "ug/m3" | "index_points" | "index_tier_1_5" | "ppm" | "ppb"
   originalScale: MeasurementScale;
   methodology: MeasurementMethodology;
+  calibrationState?: string | null;
   averagingInterval: string | null; // e.g. "1_hour", "24_hour", "instantaneous"
   dataFreshness: DataFreshness;
   sourceAttribution: string;
@@ -116,6 +117,7 @@ export interface ObservationSummary {
   unit: string;
   scale: MeasurementScale;
   methodology: MeasurementMethodology;
+  calibrationState?: string | null;
   periodType: ObservationPeriodType;
   earliestTimestamp: string | null;
   latestTimestamp: string | null;

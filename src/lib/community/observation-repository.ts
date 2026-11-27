@@ -63,6 +63,7 @@ export class ObservationRepository {
     originalUnit: string;
     originalScale: MeasurementScale;
     methodology: MeasurementMethodology;
+    calibrationState?: string | null;
     averagingInterval?: string | null;
     dataFreshness?: DataFreshness;
     sourceAttribution: string;
@@ -79,13 +80,13 @@ export class ObservationRepository {
         INSERT INTO environmental_observations (
           id, intervention_id, community_id, period_type, observation_timestamp,
           geographic_reference, provider_name, provider_measurement_id, pollutant,
-          original_value, original_unit, original_scale, methodology, averaging_interval,
+          original_value, original_unit, original_scale, methodology, calibration_state, averaging_interval,
           data_freshness, source_attribution, verification_status, recorded_by,
           is_correction, original_record_id, correction_reason, created_at, updated_at
         ) VALUES (
           ?, ?, ?, ?, ?,
           ?, ?, ?, ?,
-          ?, ?, ?, ?, ?,
+          ?, ?, ?, ?, ?, ?,
           ?, ?, ?, ?,
           0, NULL, NULL, ?, ?
         )
@@ -103,6 +104,7 @@ export class ObservationRepository {
         params.originalUnit.trim(),
         params.originalScale,
         params.methodology,
+        params.calibrationState || null,
         params.averagingInterval || null,
         params.dataFreshness || "historical",
         params.sourceAttribution.trim(),
@@ -176,10 +178,10 @@ export class ObservationRepository {
         INSERT INTO environmental_observations (
           id, intervention_id, community_id, period_type, observation_timestamp,
           geographic_reference, provider_name, provider_measurement_id, pollutant,
-          original_value, original_unit, original_scale, methodology, averaging_interval,
+          original_value, original_unit, original_scale, methodology, calibration_state, averaging_interval,
           data_freshness, source_attribution, verification_status, recorded_by,
           is_correction, original_record_id, correction_reason, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
       `).run(
         id,
         existing.interventionId,
@@ -194,6 +196,7 @@ export class ObservationRepository {
         existing.originalUnit,
         existing.originalScale,
         existing.methodology,
+        existing.calibrationState || null,
         existing.averagingInterval,
         existing.dataFreshness,
         existing.sourceAttribution,
@@ -275,6 +278,7 @@ export class ObservationRepository {
       originalUnit: String(row.original_unit),
       originalScale: row.original_scale as MeasurementScale,
       methodology: row.methodology as MeasurementMethodology,
+      calibrationState: row.calibration_state ? String(row.calibration_state) : null,
       averagingInterval: row.averaging_interval ? String(row.averaging_interval) : null,
       dataFreshness: row.data_freshness as DataFreshness,
       sourceAttribution: String(row.source_attribution),

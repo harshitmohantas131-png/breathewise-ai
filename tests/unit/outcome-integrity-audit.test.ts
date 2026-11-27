@@ -458,4 +458,393 @@ describe("Level 9.0.1: Outcome Evidence Integrity & Scientific Provenance Audit"
       expect(history[0].baselineObservationIds.length).not.toBe(history[1].baselineObservationIds.length);
     });
   });
+
+  // 12. Level 9.0.2: Cross-Period Measurement Compatibility & Calibration State
+  describe("12. Level 9.0.2: Cross-Period Measurement Compatibility & Calibration State", () => {
+    it("rejects comparison between CAAQMS baseline and low-cost optical sensor follow-up", () => {
+      const baseline = [
+        createObservation({
+          methodology: "regulatory_reference_station",
+          periodType: "baseline",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          methodology: "indicative_low_cost_sensor",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Methodology mismatch"))).toBe(true);
+      expect(result.reasons.some((r) => r.includes("Calibration state mismatch"))).toBe(true);
+
+      const assessment = OutcomeEvaluationEngine.evaluate({
+        intervention: createMockIntervention(),
+        baselineObservations: baseline,
+        followUpObservations: followUp,
+        evaluatedBy: "user-rwa-owner",
+      });
+      expect(assessment.evaluationStatus).toBe("non_comparable");
+      expect(assessment.isComparable).toBe(false);
+    });
+
+    it("rejects comparison across differing explicit calibration states (co_located_calibrated vs uncalibrated)", () => {
+      const baseline = [
+        createObservation({
+          methodology: "indicative_low_cost_sensor",
+          calibrationState: "co_located_calibrated",
+          periodType: "baseline",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          methodology: "indicative_low_cost_sensor",
+          calibrationState: "uncalibrated",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Calibration state mismatch: Baseline uses 'co_located_calibrated' while follow-up uses 'uncalibrated'"))).toBe(true);
+    });
+
+    it("rejects single cohort mixing differing calibration states internally", () => {
+      const baseline = [
+        createObservation({
+          calibrationState: "regulatory_certified",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+        createObservation({
+          calibrationState: "uncalibrated_indicative",
+          observationTimestamp: "2026-11-01T11:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          calibrationState: "regulatory_certified",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Calibration state mismatch: Cohort contains mixed calibration states"))).toBe(true);
+    });
+
+    it("rejects comparison when stale or expired telemetry is present in either cohort", () => {
+      const baseline = [
+        createObservation({
+          dataFreshness: "stale",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          dataFreshness: "fresh",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Data freshness violation: Stale or expired telemetry detected"))).toBe(true);
+
+      const assessment = OutcomeEvaluationEngine.evaluate({
+        intervention: createMockIntervention(),
+        baselineObservations: baseline,
+        followUpObservations: followUp,
+        evaluatedBy: "user-rwa-owner",
+      });
+      expect(assessment.evaluationStatus).toBe("non_comparable");
+    });
+
+    it("rejects comparison between disparate geographic monitoring locations", () => {
+      const baseline = [
+        createObservation({
+          geographicReference: "Anand Vihar Sector 4 (28.6500° N, 77.3150° E)",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          geographicReference: "Central Delhi Connaught Place (28.6328° N, 77.2197° E)",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Geographic reference mismatch: Baseline and follow-up observations were recorded at disparate monitoring locations"))).toBe(true);
+    });
+
+    it("rejects single cohort containing mixed geographic monitoring locations internally", () => {
+      const baseline = [
+        createObservation({
+          geographicReference: "Anand Vihar Sector 4",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+        createObservation({
+          geographicReference: "Punjabi Bagh West",
+          observationTimestamp: "2026-11-01T11:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          geographicReference: "Anand Vihar Sector 4",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Geographic reference mismatch: Cohort contains observations from multiple disparate monitoring locations"))).toBe(true);
+    });
+
+    it("rejects single cohort containing mixed measurement scales internally", () => {
+      const baseline = [
+        createObservation({
+          originalScale: "raw_concentration",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+        createObservation({
+          originalScale: "cpcb_naqi",
+          observationTimestamp: "2026-11-01T11:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          originalScale: "raw_concentration",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Measurement scale mismatch: Cohort contains mixed measurement scales"))).toBe(true);
+    });
+
+    it("rejects single cohort containing mixed measurement units internally", () => {
+      const baseline = [
+        createObservation({
+          originalUnit: "µg/m³",
+          observationTimestamp: "2026-11-01T10:00:00.000Z",
+        }),
+        createObservation({
+          originalUnit: "ppm",
+          observationTimestamp: "2026-11-01T11:00:00.000Z",
+        }),
+      ];
+      const followUp = [
+        createObservation({
+          originalUnit: "µg/m³",
+          periodType: "follow_up",
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(baseline, followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Unit mismatch: Cohort contains mixed measurement units"))).toBe(true);
+    });
+  });
+
+  // 13. Level 9.0.2: Duplicate Observation Integrity
+  describe("13. Level 9.0.2: Duplicate Observation Integrity", () => {
+    it("does not incorrectly flag legitimate distinct observations of different pollutants at the same timestamp/provider/location as duplicates", () => {
+      // Simulating a multi-pollutant station recording both PM2.5 and PM10 at identical timestamp and location
+      const pm25Obs = createObservation({
+        pollutant: "PM2.5",
+        originalValue: 180,
+        observationTimestamp: "2026-11-01T10:00:00.000Z",
+        providerName: "CPCB_CAAQMS",
+        geographicReference: "Anand Vihar Sector 4",
+        averagingInterval: "1_hour",
+      });
+
+      const pm10Obs = createObservation({
+        pollutant: "PM10",
+        originalValue: 310,
+        observationTimestamp: "2026-11-01T10:00:00.000Z", // Same timestamp!
+        providerName: "CPCB_CAAQMS",                     // Same provider!
+        geographicReference: "Anand Vihar Sector 4",     // Same location!
+        averagingInterval: "1_hour",
+      });
+
+      // Distinct cohorts evaluated for each pollutant separately
+      const baselinePm25 = [pm25Obs];
+      const followUpPm25 = [
+        createObservation({
+          pollutant: "PM2.5",
+          originalValue: 140,
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+          providerName: "CPCB_CAAQMS",
+          geographicReference: "Anand Vihar Sector 4",
+          averagingInterval: "1_hour",
+          periodType: "follow_up",
+        }),
+      ];
+
+      const baselinePm10 = [pm10Obs];
+      const followUpPm10 = [
+        createObservation({
+          pollutant: "PM10",
+          originalValue: 240,
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+          providerName: "CPCB_CAAQMS",
+          geographicReference: "Anand Vihar Sector 4",
+          averagingInterval: "1_hour",
+          periodType: "follow_up",
+        }),
+      ];
+
+      const resultPm25 = OutcomeEvaluationEngine.verifyComparability(baselinePm25, followUpPm25);
+      const resultPm10 = OutcomeEvaluationEngine.verifyComparability(baselinePm10, followUpPm10);
+
+      expect(resultPm25.isComparable).toBe(true);
+      expect(resultPm10.isComparable).toBe(true);
+      expect(resultPm25.reasons.some((r) => r.includes("Duplicate telemetry"))).toBe(false);
+      expect(resultPm10.reasons.some((r) => r.includes("Duplicate telemetry"))).toBe(false);
+    });
+
+    it("does not flag observations with differing averaging intervals at the same timestamp/provider/location as duplicates", () => {
+      // 1-hour average vs 24-hour average for the same station and timestamp
+      const obs1h = createObservation({
+        pollutant: "PM2.5",
+        originalValue: 180,
+        observationTimestamp: "2026-11-01T10:00:00.000Z",
+        providerName: "CPCB_CAAQMS",
+        geographicReference: "Anand Vihar Sector 4",
+        averagingInterval: "1_hour",
+      });
+
+      const obs24h = createObservation({
+        pollutant: "PM2.5",
+        originalValue: 165,
+        observationTimestamp: "2026-11-01T10:00:00.000Z",
+        providerName: "CPCB_CAAQMS",
+        geographicReference: "Anand Vihar Sector 4",
+        averagingInterval: "24_hour",
+      });
+
+      // They have different uniqueness keys, so duplicate check does not fire for interval difference
+      // (Even though mixed averaging intervals within one cohort will trigger averaging period mismatch)
+      const cohort = [obs1h, obs24h];
+      const followUp = [
+        createObservation({
+          pollutant: "PM2.5",
+          originalValue: 140,
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+          periodType: "follow_up",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability(cohort, followUp);
+      // Fails due to mixed averaging intervals, but NOT duplicate telemetry
+      expect(result.reasons.some((r) => r.includes("Duplicate telemetry detected"))).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Cohort contains mixed averaging intervals"))).toBe(true);
+    });
+
+    it("strictly flags actual duplicate records sharing identical timestamp, provider, location, pollutant, and interval", () => {
+      const obs1 = createObservation({
+        pollutant: "PM2.5",
+        originalValue: 180,
+        observationTimestamp: "2026-11-01T10:00:00.000Z",
+        providerName: "CPCB_CAAQMS",
+        geographicReference: "Anand Vihar Sector 4",
+        averagingInterval: "1_hour",
+      });
+
+      const obsDuplicate = createObservation({
+        pollutant: "PM2.5", // SAME pollutant
+        originalValue: 180,
+        observationTimestamp: "2026-11-01T10:00:00.000Z", // SAME timestamp
+        providerName: "CPCB_CAAQMS",                     // SAME provider
+        geographicReference: "Anand Vihar Sector 4",     // SAME location
+        averagingInterval: "1_hour",                     // SAME interval
+      });
+
+      const followUp = [
+        createObservation({
+          pollutant: "PM2.5",
+          originalValue: 140,
+          observationTimestamp: "2026-11-15T10:00:00.000Z",
+          periodType: "follow_up",
+        }),
+      ];
+
+      const result = OutcomeEvaluationEngine.verifyComparability([obs1, obsDuplicate], followUp);
+      expect(result.isComparable).toBe(false);
+      expect(result.reasons.some((r) => r.includes("Duplicate telemetry detected in baseline cohort"))).toBe(true);
+    });
+  });
+
+  // 14. Level 9.0.2: Database Persistence & Repository Integrity for Calibration State
+  describe("14. Level 9.0.2: Database Persistence & Repository Integrity for Calibration State", () => {
+    it("persists, retrieves, and preserves calibrationState across observation creation and correction", () => {
+      const intv = interventionRepository.create({
+        id: "intv-calib-test",
+        campaignId: "camp-delhi-anti-burning-2026",
+        communityId: "comm-anand-vihar",
+        title: "Calibration Test Intervention",
+        description: "Testing calibrationState persistence",
+        category: "pollution_awareness_activities",
+        environmentalObjective: "Testing calibration persistence",
+        geographicScope: "Sector 4",
+        plannedStartDate: "2026-11-01",
+        plannedEndDate: "2026-11-30",
+        expectedOutcomeIndicators: ["pm25"],
+        createdBy: "user-rwa-owner",
+      });
+
+      const obs = observationRepository.record({
+        interventionId: intv.id,
+        communityId: intv.communityId,
+        periodType: "baseline",
+        observationTimestamp: "2026-11-01T10:00:00.000Z",
+        geographicReference: "Anand Vihar Sector 4",
+        providerName: "CitizenSensor_01",
+        pollutant: "PM2.5",
+        originalValue: 172.5,
+        originalUnit: "µg/m³",
+        originalScale: "raw_concentration",
+        methodology: "indicative_low_cost_sensor",
+        calibrationState: "co_located_calibrated",
+        averagingInterval: "1_hour",
+        dataFreshness: "fresh",
+        sourceAttribution: "Calibrated Field Sensor",
+        verificationStatus: "self_reported",
+        recordedBy: "user-rwa-owner",
+      });
+
+      expect(obs.calibrationState).toBe("co_located_calibrated");
+
+      const retrieved = observationRepository.getById(obs.id);
+      expect(retrieved).not.toBeNull();
+      expect(retrieved?.calibrationState).toBe("co_located_calibrated");
+
+      // Verify correction preserves calibration state
+      const corrected = observationRepository.correct({
+        originalRecordId: obs.id,
+        newValue: 170.0,
+        correctionReason: "Zero-drift adjustment applied",
+        actingUserId: "user-rwa-owner",
+      });
+
+      expect(corrected.isCorrection).toBe(true);
+      expect(corrected.originalValue).toBe(170.0);
+      expect(corrected.calibrationState).toBe("co_located_calibrated");
+    });
+  });
 });

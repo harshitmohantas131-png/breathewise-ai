@@ -235,10 +235,10 @@ BreatheWiseAI maintains exactly **26 API routes**. Every route explicitly declar
 | `/api/community/interventions/[id]` | PATCH | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Audit logging with actor ID; status transition constraints |
 | `/api/community/interventions/[id]` | DELETE | Allowed | Denied (403) | Denied (403) | Denied (403) | Denied (401) | **Deletion Safeguard:** Rejects deletion if observations exist (400 `INTERVENTION_DELETE_FORBIDDEN`) |
 | `/api/community/interventions/[id]/observations` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Filterable by period type and pollutant |
-| `/api/community/interventions/[id]/observations` | POST | Allowed | Allowed | Allowed | Denied (403) | Denied (401) | Viewer role is read-only; records actor ID; CSRF validation; Body-path ID matching (400 `RESOURCE_ID_MISMATCH`); Rejects forged 'independently_verified' (400 `FORGED_VERIFICATION_STATUS`) |
-| `/api/community/observations/[id]` | PATCH | Allowed | Allowed | Owner Only* | Denied (403) | Denied (401) | **Correction Audit Trail:** Contributor can only correct own observations; creates immutable correction record pointing to original |
+| `/api/community/interventions/[id]/observations` | POST | Allowed | Allowed | Allowed | Denied (403) | Denied (401) | Viewer role is read-only; records actor ID; CSRF validation; Body-path ID matching (400 `RESOURCE_ID_MISMATCH`); Rejects forged 'independently_verified' (400 `FORGED_VERIFICATION_STATUS`); Persists `calibrationState` |
+| `/api/community/observations/[id]` | PATCH | Allowed | Allowed | Owner Only* | Denied (403) | Denied (401) | **Correction Audit Trail:** Contributor can only correct own observations; creates immutable correction record pointing to original; Preserves `calibrationState` |
 | `/api/community/interventions/[id]/outcomes` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Returns chronological evaluations and deterministic recommendations |
-| `/api/community/interventions/[id]/evaluate` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Runs strict comparability checks (methodology, averaging period, duplicates, timestamps); suppresses ordinal index percentage deltas; requires non-causality disclaimer |
+| `/api/community/interventions/[id]/evaluate` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Runs strict comparability checks (methodology cross-period matching, calibration-state compatibility, data freshness rejection of stale telemetry, multi-dimensional duplicate defense `timestamp|provider|geo|pollutant|interval`, single-location consistency, timestamps); suppresses ordinal index percentage deltas; requires non-causality disclaimer |
 
 ---
 

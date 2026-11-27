@@ -101,6 +101,7 @@ export const RecordObservationSchema = z.object({
   originalUnit: z.string().trim().min(1, "Unit is required").max(30),
   originalScale: MeasurementScaleSchema,
   methodology: MeasurementMethodologySchema,
+  calibrationState: z.string().trim().max(100).nullable().optional(),
   averagingInterval: z.string().trim().max(50).nullable().optional(),
   dataFreshness: DataFreshnessSchema.optional().default("historical"),
   sourceAttribution: z.string().trim().min(2, "Source attribution is required").max(200),

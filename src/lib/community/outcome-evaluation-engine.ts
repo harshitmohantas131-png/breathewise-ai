@@ -89,9 +89,15 @@ export class OutcomeEvaluationEngine {
       reasons.push("Follow-up cohort contains observations not flagged with 'follow_up', 'during_intervention', or 'post_intervention' period type.");
     }
 
+    // Data Freshness Check
+    const staleObservations = [...baseline, ...followUp].filter((obs) => obs.dataFreshness === "stale");
+    if (staleObservations.length > 0) {
+      reasons.push("Data freshness violation: Stale or expired telemetry detected in observation cohort. Stale observations cannot be used for outcome evaluation.");
+    }
+
     // 3. Indicator / Pollutant Check
-    const basePollutants = new Set(baseline.map((b) => b.pollutant.toLowerCase()));
-    const followPollutants = new Set(followUp.map((f) => f.pollutant.toLowerCase()));
+    const basePollutants = new Set(baseline.map((b) => b.pollutant.toLowerCase().trim()));
+    const followPollutants = new Set(followUp.map((f) => f.pollutant.toLowerCase().trim()));
 
     if (basePollutants.size > 1 || followPollutants.size > 1) {
       reasons.push("Pollutant mismatch: Cohort contains mixed pollutants. Evaluations must be performed per distinct pollutant.");
@@ -99,27 +105,37 @@ export class OutcomeEvaluationEngine {
 
     const basePollutant = Array.from(basePollutants)[0];
     const followPollutant = Array.from(followPollutants)[0];
-    if (basePollutant !== followPollutant) {
+    if (basePollutant && followPollutant && basePollutant !== followPollutant) {
       reasons.push(`Pollutant mismatch: Baseline evaluates '${basePollutant}' while follow-up evaluates '${followPollutant}'.`);
     }
 
     // 4. Measurement Scale Check
     const baseScales = new Set(baseline.map((b) => b.originalScale));
     const followScales = new Set(followUp.map((f) => f.originalScale));
+
+    if (baseScales.size > 1 || followScales.size > 1) {
+      reasons.push("Measurement scale mismatch: Cohort contains mixed measurement scales. Scales cannot be mixed within an evaluation.");
+    }
+
     const baseScale = Array.from(baseScales)[0];
     const followScale = Array.from(followScales)[0];
 
-    if (baseScale !== followScale) {
+    if (baseScale && followScale && baseScale !== followScale) {
       reasons.push(`Scale mismatch: Baseline uses '${baseScale}' while follow-up uses '${followScale}'. Scales cannot be converted or compared as interchangeable.`);
     }
 
     // 5. Units Check
-    const baseUnits = new Set(baseline.map((b) => b.originalUnit.toLowerCase()));
-    const followUnits = new Set(followUp.map((f) => f.originalUnit.toLowerCase()));
+    const baseUnits = new Set(baseline.map((b) => b.originalUnit.toLowerCase().trim()));
+    const followUnits = new Set(followUp.map((f) => f.originalUnit.toLowerCase().trim()));
+
+    if (baseUnits.size > 1 || followUnits.size > 1) {
+      reasons.push("Unit mismatch: Cohort contains mixed measurement units. Telemetry in disparate units cannot be aggregated.");
+    }
+
     const baseUnit = Array.from(baseUnits)[0];
     const followUnit = Array.from(followUnits)[0];
 
-    if (baseUnit !== followUnit) {
+    if (baseUnit && followUnit && baseUnit !== followUnit) {
       reasons.push(`Unit mismatch: Baseline measured in '${baseUnit}' while follow-up measured in '${followUnit}'.`);
     }
 
@@ -138,7 +154,40 @@ export class OutcomeEvaluationEngine {
       reasons.push(`Methodology mismatch: Baseline evaluated via '${baseMethod}' while follow-up evaluated via '${followMethod}'. Regulatory monitors cannot be compared directly with indicative sensors or numerical models.`);
     }
 
-    // 7. Averaging Period Check (1-hour vs 24-hour, mixed intervals)
+    // 7. Calibration State Check (Homogeneity & Compatibility)
+    const getCalibration = (obs: EnvironmentalObservation): string => {
+      if (obs.calibrationState && obs.calibrationState.trim()) {
+        return obs.calibrationState.trim().toLowerCase();
+      }
+      switch (obs.methodology) {
+        case "regulatory_reference_station":
+          return "regulatory_certified";
+        case "indicative_low_cost_sensor":
+          return "uncalibrated_indicative";
+        case "numerical_atmospheric_model":
+          return "model_calibrated";
+        case "manual_self_reported":
+          return "uncalibrated_indicative";
+        default:
+          return "uncalibrated_indicative";
+      }
+    };
+
+    const baseCalibrations = new Set(baseline.map(getCalibration));
+    const followCalibrations = new Set(followUp.map(getCalibration));
+
+    if (baseCalibrations.size > 1 || followCalibrations.size > 1) {
+      reasons.push("Calibration state mismatch: Cohort contains mixed calibration states. Calibrated and uncalibrated telemetry cannot be aggregated into a single cohort.");
+    }
+
+    const baseCalibration = Array.from(baseCalibrations)[0];
+    const followCalibration = Array.from(followCalibrations)[0];
+
+    if (baseCalibration && followCalibration && baseCalibration !== followCalibration) {
+      reasons.push(`Calibration state mismatch: Baseline uses '${baseCalibration}' while follow-up uses '${followCalibration}'. Telemetry across differing calibration states cannot be compared.`);
+    }
+
+    // 8. Averaging Period Check (1-hour vs 24-hour, mixed intervals)
     const baseIntervals = new Set(baseline.map((b) => b.averagingInterval || "unspecified"));
     const followIntervals = new Set(followUp.map((f) => f.averagingInterval || "unspecified"));
 
@@ -152,13 +201,17 @@ export class OutcomeEvaluationEngine {
       reasons.push(`Averaging period mismatch: Baseline evaluates '${baseInterval}' averaging while follow-up evaluates '${followInterval}'. Different averaging intervals are mathematically non-comparable.`);
     }
 
-    // 8. Duplicate Observation Defense (Same timestamp, provider, location)
+    // 9. Duplicate Observation Defense (Same timestamp, provider, location, pollutant, and interval)
     const checkCohortDuplicates = (cohort: EnvironmentalObservation[], cohortName: string) => {
       const seen = new Set<string>();
       for (const obs of cohort) {
-        const key = `${obs.observationTimestamp}|${obs.providerName.toLowerCase().trim()}|${obs.geographicReference.toLowerCase().trim()}`;
+        const interval = (obs.averagingInterval || "unspecified").toLowerCase().trim();
+        const pollutant = obs.pollutant.toLowerCase().trim();
+        const provider = obs.providerName.toLowerCase().trim();
+        const geo = obs.geographicReference.toLowerCase().trim();
+        const key = `${obs.observationTimestamp}|${provider}|${geo}|${pollutant}|${interval}`;
         if (seen.has(key)) {
-          reasons.push(`Duplicate telemetry detected in ${cohortName} cohort: Multiple records share identical timestamp '${obs.observationTimestamp}', provider, and location.`);
+          reasons.push(`Duplicate telemetry detected in ${cohortName} cohort: Multiple records share identical timestamp '${obs.observationTimestamp}', provider, location, pollutant '${obs.pollutant}', and averaging interval.`);
           break;
         }
         seen.add(key);
@@ -167,15 +220,20 @@ export class OutcomeEvaluationEngine {
     checkCohortDuplicates(baseline, "baseline");
     checkCohortDuplicates(followUp, "follow-up");
 
-    // 9. Geographic Consistency Check
+    // 10. Geographic Consistency Check
     const baseGeos = new Set(baseline.map((b) => b.geographicReference.toLowerCase().trim()));
     const followGeos = new Set(followUp.map((f) => f.geographicReference.toLowerCase().trim()));
+
+    if (baseGeos.size > 1 || followGeos.size > 1) {
+      reasons.push("Geographic reference mismatch: Cohort contains observations from multiple disparate monitoring locations.");
+    }
+
     const hasMatchingGeo = Array.from(baseGeos).some((bg) => followGeos.has(bg));
     if (!hasMatchingGeo && baseGeos.size > 0 && followGeos.size > 0) {
       reasons.push("Geographic reference mismatch: Baseline and follow-up observations were recorded at disparate monitoring locations.");
     }
 
-    // 10. Chronological Temporal Precedence Check
+    // 11. Chronological Temporal Precedence Check
     const latestBaselineTimestamp = Math.max(...baseline.map((b) => new Date(b.observationTimestamp).getTime()));
     const earliestFollowUpTimestamp = Math.min(...followUp.map((f) => new Date(f.observationTimestamp).getTime()));
 
@@ -185,7 +243,7 @@ export class OutcomeEvaluationEngine {
 
     const isComparable = reasons.length === 0;
     if (isComparable) {
-      reasons.push(`Compatible ${basePollutant} observations using matching '${baseScale}' scale and '${baseMethod}' methodology.`);
+      reasons.push(`Compatible ${basePollutant} observations using matching '${baseScale}' scale, '${baseMethod}' methodology, and '${baseCalibration}' calibration.`);
     }
 
     return { isComparable, reasons };
@@ -417,6 +475,7 @@ export class OutcomeEvaluationEngine {
       unit: sample.originalUnit,
       scale: sample.originalScale,
       methodology: sample.methodology,
+      calibrationState: sample.calibrationState || null,
       pollutant: sample.pollutant,
       periodType: sample.periodType,
       earliestTimestamp: earliest,
