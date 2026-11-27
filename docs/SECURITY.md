@@ -256,6 +256,7 @@ Level 10.0 establishes 5 new API routes under `/api/predictive/*`. All endpoints
 | `GET /api/predictive/trends` | GET | Dual | Public/Authenticated | Evaluates real-time observations and computes statistical slope, volatility CV, and trend classification without persisting state. |
 | `GET /api/predictive/risk-assessments` | GET | Dual | Public/Authenticated | Queries active risk assessments by `locationId` and `level`. Discloses non-emergency precautionary notices. |
 | `GET /api/predictive/recommendations` | GET | Dual | Public/Authenticated | Generates deterministic preparedness guidance across 4 categories (`routine_adjustment`, `indoor_air_safeguard`, `community_vigilance`, `sensitive_group_precaution`). |
+| `GET /api/predictive/backtest` | GET | Dual | Public/Authenticated | Reconstructs historical forecast windows without future-data leakage; computes MAE/RMSE metrics only when paired samples >= 3; discloses sample counts. |
 
 ### 10.2 Defense-in-Depth & Provenance Immutability
 1. **CSRF & Origin Verification:** `POST /api/predictive/forecasts` strictly validates incoming `Origin` or `Referer` against the server's trusted host configuration.

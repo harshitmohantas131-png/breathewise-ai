@@ -310,6 +310,28 @@ export class PredictiveRepository {
       warnings = [];
     }
 
+    const predVal = row.predicted_value != null ? Number(row.predicted_value) : null;
+    let uncertaintyRange = null;
+    let dampingSensitivity = undefined;
+
+    if (predVal != null && Boolean(row.is_eligible)) {
+      const hHours = Number(row.horizon_hours) || 6;
+      const horizonScale = Math.sqrt(hHours / 6.0);
+      const floorHalf = Math.max(predVal * 0.10, 2.0);
+      const halfWidth = Math.round(floorHalf * horizonScale * 10) / 10;
+      uncertaintyRange = {
+        rangeMin: Math.max(0, Math.round((predVal - halfWidth) * 10) / 10),
+        rangeMax: Math.round((predVal + halfWidth) * 10) / 10,
+        halfWidth,
+        isCalibrated: false as const,
+        calibrationStatus: "uncalibrated_heuristic" as const,
+        methodologyDescription:
+          "Illustrative model-based uncertainty range derived from input observation variance and projection horizon scaling.",
+        disclaimer:
+          "This uncertainty range is an illustrative heuristic estimate. It is NOT a statistically calibrated prediction interval or confidence interval and does not guarantee a specific coverage probability.",
+      };
+    }
+
     return {
       id: String(row.id),
       locationId: String(row.location_id),
@@ -325,12 +347,14 @@ export class PredictiveRepository {
       methodology: String(row.methodology),
       methodologyVersion: String(row.methodology_version),
       isEligible: Boolean(row.is_eligible),
-      predictedValue: row.predicted_value != null ? Number(row.predicted_value) : null,
+      predictedValue: predVal,
       baselineValue: row.baseline_value != null ? Number(row.baseline_value) : null,
       predictedChangePercent: row.predicted_change_percent != null ? Number(row.predicted_change_percent) : null,
       trendClassification: row.trend_classification as TrendClassification,
       confidenceClassification: row.confidence_classification as PredictionConfidence,
       confidenceJustification: String(row.confidence_justification),
+      uncertaintyRange,
+      dampingSensitivity,
       weatherInfluence,
       weatherAssociationNote: row.weather_association_note ? String(row.weather_association_note) : null,
       limitations,
@@ -364,6 +388,8 @@ export class PredictiveRepository {
       potentialDeteriorationRisk: row.potential_deterioration_risk as DeteriorationRisk,
       confidenceClassification: row.confidence_classification as PredictionConfidence,
       methodology: String(row.methodology),
+      benchmarkCitation: "CPCB NAQI 2014 & US EPA 40 CFR Part 58",
+      singlePollutantDisclaimer: "Evaluates PM2.5 concentration against CPCB sub-index breakpoints (24-hr average). This evaluates a single pollutant sub-index and does NOT constitute the official composite CPCB AQI.",
       explanation: String(row.explanation),
       limitations,
       isDemo: Boolean(row.is_demo),

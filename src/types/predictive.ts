@@ -1,13 +1,16 @@
 /**
- * Predictive Air Quality & Risk Intelligence Types (Level 10.0)
+ * Predictive Air Quality & Risk Intelligence Types (Level 10.0.1 Audited)
  *
  * SCIENTIFIC INTEGRITY & EVIDENCE BOUNDARY:
  * - Observed trends reflect historical and recent measurements only.
  * - Trend classifications are NOT forecasts; they describe past trajectory.
  * - Predictive estimates are deterministic baseline projections generated ONLY
  *   when observational coverage, temporal continuity, and methodology criteria are satisfied.
+ * - Damping factors are application-defined heuristic parameters, NOT physical laws.
  * - Confidence classifications reflect empirical evidence quality, NOT calibrated probabilities.
  * - Weather influence is evaluated as contextual association, NEVER as verified causality.
+ * - Inversion risk requires vertical atmospheric sounding data before confirmation.
+ * - CPCB sub-index breakpoints evaluate single pollutant concentrations, NOT official composite AQI.
  */
 
 export type TrendClassification =
@@ -39,6 +42,31 @@ export type DeteriorationRisk =
   | "imminent"
   | "indeterminate";
 
+export type StagnationPotential =
+  | "low"
+  | "moderate"
+  | "high"
+  | "indeterminate";
+
+export type AtmosphericStability =
+  | "unstable"
+  | "neutral"
+  | "stable"
+  | "indeterminate";
+
+export type InversionEvidenceStatus =
+  | "confirmed"
+  | "unconfirmed_risk_only"
+  | "no_evidence"
+  | "inversion_unlikely";
+
+export type WetScavengingPotential =
+  | "none"
+  | "low"
+  | "moderate"
+  | "high"
+  | "indeterminate";
+
 export interface WeatherInfluenceData {
   source: string;
   freshness: "fresh" | "stale" | "historical";
@@ -47,6 +75,12 @@ export interface WeatherInfluenceData {
   windSpeedMps?: number | null;
   windDirectionDegrees?: number | null;
   precipitationMm?: number | null;
+  stagnationPotential?: StagnationPotential;
+  stabilityClassification?: AtmosphericStability;
+  inversionEvidenceStatus?: InversionEvidenceStatus;
+  verticalSoundingAvailable?: boolean;
+  wetScavengingPotential?: WetScavengingPotential;
+  missingVariables?: string[];
   meteorologicalContext?: string | null;
   recordedAt: string;
 }
@@ -97,6 +131,24 @@ export interface InputObservationSnapshot {
   geographicReference: string;
 }
 
+export interface IllustrativeUncertaintyRange {
+  rangeMin: number;
+  rangeMax: number;
+  halfWidth: number;
+  isCalibrated: false;
+  calibrationStatus: "uncalibrated_heuristic";
+  methodologyDescription: string;
+  disclaimer: string;
+}
+
+export interface DampingSensitivityOption {
+  dampingFactor: number;
+  dampingLabel: string;
+  projectedDelta: number;
+  projectedValue: number;
+  isHeuristicParameter: true;
+}
+
 export interface PredictiveForecast {
   id: string;
   locationId: string;
@@ -118,6 +170,8 @@ export interface PredictiveForecast {
   trendClassification: TrendClassification;
   confidenceClassification: PredictionConfidence;
   confidenceJustification: string;
+  uncertaintyRange?: IllustrativeUncertaintyRange | null;
+  dampingSensitivity?: DampingSensitivityOption[];
   weatherInfluence: WeatherInfluenceData | null;
   weatherAssociationNote: string | null;
   limitations: string[];
@@ -137,11 +191,17 @@ export interface PredictiveRiskAssessment {
   targetTimestamp: string;
   riskClassification: PredictiveRiskClassification;
   currentObservedCondition: string;
+  observedCPCBPM25Category?: string;
+  observedUSEPAPM25Category?: string;
   historicalTrendSummary: string;
   projectedConditionSummary: string;
+  projectedCPCBPM25Category?: string;
+  projectedUSEPAPM25Category?: string;
   potentialDeteriorationRisk: DeteriorationRisk;
   confidenceClassification: PredictionConfidence;
   methodology: string;
+  benchmarkCitation?: string;
+  singlePollutantDisclaimer?: string;
   explanation: string;
   limitations: string[];
   isDemo?: boolean;
@@ -177,6 +237,8 @@ export interface PredictiveIntelligenceBundle {
     timestamp: string;
     dataFreshness: string;
     methodology: string;
+    cpcbPM25Category?: string;
+    epaPM25Category?: string;
   } | null;
   trendAnalysis: TrendAnalysisResult;
   forecast: PredictiveForecast | null;
@@ -184,4 +246,46 @@ export interface PredictiveIntelligenceBundle {
   recommendations: PredictiveRecommendation[];
   weatherContext: WeatherInfluenceData | null;
   disclaimers: string[];
+}
+
+// Backtesting Types
+export interface BacktestEvaluationWindow {
+  windowIndex: number;
+  evaluationTimestamp: string;
+  targetTimestamp: string;
+  horizon: PredictionHorizon;
+  predictedValue: number | null;
+  actualValue: number | null;
+  absoluteError: number | null;
+  isEligible: boolean;
+  hasActualObservation: boolean;
+  exclusionReason?: string | null;
+}
+
+export interface BacktestMetrics {
+  pairedSampleCount: number;
+  meanAbsoluteError: number | null;
+  rootMeanSquareError: number | null;
+  meanBiasError: number | null;
+  hasSufficientValidationData: boolean;
+  insufficientDataReason?: string | null;
+}
+
+export interface HistoricalBacktestReport {
+  locationId: string;
+  geographicReference: string;
+  pollutant: string;
+  horizon: PredictionHorizon;
+  validationType: "retrospective_backtesting";
+  observationSource: string;
+  measurementMethodology: string;
+  totalWindowsEvaluated: number;
+  eligibleForecastCount: number;
+  pairedSampleCount: number;
+  missingTargetCount: number;
+  excludedSamplesCount: number;
+  metrics: BacktestMetrics;
+  windows: BacktestEvaluationWindow[];
+  provenanceDisclaimer: string;
+  executedAt: string;
 }

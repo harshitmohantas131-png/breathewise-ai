@@ -59,7 +59,17 @@ export const QueryRiskSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const QueryBacktestSchema = z.object({
+  locationId: z.string().trim().min(1, "Location ID is required").max(100),
+  pollutant: z.string().trim().max(50).default("PM2.5"),
+  horizon: PredictionHorizonSchema.default("6h"),
+  limit: z.coerce.number().int().min(4).max(200).default(48),
+  stepHours: z.coerce.number().int().min(1).max(12).default(1),
+  minPaired: z.coerce.number().int().min(1).max(50).default(3),
+});
+
 export type GeneratePredictionInput = z.infer<typeof GeneratePredictionSchema>;
 export type QueryForecastsInput = z.infer<typeof QueryForecastsSchema>;
 export type QueryTrendsInput = z.infer<typeof QueryTrendsSchema>;
 export type QueryRiskInput = z.infer<typeof QueryRiskSchema>;
+export type QueryBacktestInput = z.infer<typeof QueryBacktestSchema>;

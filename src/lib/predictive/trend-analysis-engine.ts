@@ -2,6 +2,7 @@ import {
   ObservationDataPoint,
   TrendAnalysisResult,
   TrendClassification,
+  DampingSensitivityOption,
 } from "@/types/predictive";
 
 export interface TrendAnalysisConfig {
@@ -23,6 +24,7 @@ export const DEFAULT_TREND_CONFIG: TrendAnalysisConfig = {
  *
  * Deterministically analyzes historical time-series air quality telemetry.
  * Strictly separates observed historical trajectory from future forecasting.
+ * Classifies empirical trends and provides damping parameter sensitivity evaluations.
  */
 export class TrendAnalysisEngine {
   /**
@@ -127,24 +129,29 @@ export class TrendAnalysisEngine {
     const stdDev = Math.sqrt(variance);
     const cv = mean > 0 ? stdDev / mean : 0; // Coefficient of Variation
 
-    // Linear regression slope: value vs time (hours)
+    // Recency-weighted linear regression slope: value vs time (hours)
     // t_i in hours relative to start
-    let sumT = 0;
-    let sumY = 0;
-    let sumTY = 0;
-    let sumTT = 0;
+    let sumW = 0;
+    let sumWT = 0;
+    let sumWY = 0;
+    let sumWTY = 0;
+    let sumWTT = 0;
 
     for (const obs of validObs) {
       const t = (new Date(obs.timestamp).getTime() - t0) / (3600 * 1000);
       const y = obs.value;
-      sumT += t;
-      sumY += y;
-      sumTY += t * y;
-      sumTT += t * t;
+      // Exponential recency weight: lambda = 1.0 relative to span
+      const weight = Math.exp(-(spanHours - t) / spanHours);
+
+      sumW += weight;
+      sumWT += weight * t;
+      sumWY += weight * y;
+      sumWTY += weight * t * y;
+      sumWTT += weight * t * t;
     }
 
-    const denom = count * sumTT - sumT * sumT;
-    const slope = denom !== 0 ? (count * sumTY - sumT * sumY) / denom : 0;
+    const denom = sumW * sumWTT - sumWT * sumWT;
+    const slope = denom !== 0 ? (sumW * sumWTY - sumWT * sumWY) / denom : 0;
     const totalTrendChange = slope * spanHours;
     const relativeChangePercent = mean > 0 ? (totalTrendChange / mean) * 100 : 0;
 
@@ -161,26 +168,26 @@ export class TrendAnalysisEngine {
       }
     }
 
+    // Trend classification
     let trend: TrendClassification = "stable";
     let explanation = "";
 
-    // Trend classification decision tree
-    if (cv >= config.volatilityCvThreshold && signChanges >= 3) {
+    if (cv > config.volatilityCvThreshold && signChanges >= 2) {
       trend = "volatile";
-      explanation = `Observed telemetry exhibits erratic fluctuation with high coefficient of variation (${(cv * 100).toFixed(1)}%) and multiple directional reversals across ${spanHours.toFixed(1)}h.`;
+      explanation = `Observed series exhibits elevated volatility (CV: ${(cv * 100).toFixed(1)}%, ${signChanges} directional reversals) with erratic fluctuation across the ${spanHours.toFixed(1)}h window.`;
+    } else if (Math.abs(relativeChangePercent) <= config.stabilityThresholdPercent) {
+      trend = "stable";
+      explanation = `Net concentration change (${relativeChangePercent >= 0 ? "+" : ""}${relativeChangePercent.toFixed(1)}%) is within the application-defined ±${config.stabilityThresholdPercent}% stability band.`;
     } else if (relativeChangePercent > config.stabilityThresholdPercent) {
       trend = "increasing";
-      explanation = `Observations indicate an upward trajectory (+${relativeChangePercent.toFixed(1)}% net relative change, +${slope.toFixed(2)} ${unit}/hour) across ${spanHours.toFixed(1)} hours.`;
-    } else if (relativeChangePercent < -config.stabilityThresholdPercent) {
-      trend = "decreasing";
-      explanation = `Observations indicate a downward trajectory (${relativeChangePercent.toFixed(1)}% net relative change, ${slope.toFixed(2)} ${unit}/hour) across ${spanHours.toFixed(1)} hours.`;
+      explanation = `Observed rate of change indicates an increasing trend with upward trajectory (+${relativeChangePercent.toFixed(1)}% across ${spanHours.toFixed(1)}h, rate: +${slope.toFixed(2)} ${unit}/h).`;
     } else {
-      trend = "stable";
-      explanation = `Observations remain within the application-defined stability band (±${config.stabilityThresholdPercent.toFixed(1)}%) with negligible net change (${relativeChangePercent >= 0 ? "+" : ""}${relativeChangePercent.toFixed(1)}%).`;
+      trend = "decreasing";
+      explanation = `Observed rate of change indicates a decreasing trend with downward trajectory (${relativeChangePercent.toFixed(1)}% across ${spanHours.toFixed(1)}h, rate: ${slope.toFixed(2)} ${unit}/h).`;
     }
 
     limitations.push(
-      "Historical trend classifications characterize observed retrospective trajectory only; they are not future forecasts or guarantees of atmospheric stability."
+      "Trend classification represents retrospective trajectory only and does not constitute a future forecast."
     );
 
     return {
@@ -194,8 +201,8 @@ export class TrendAnalysisEngine {
       latestTimestamp: validObs[count - 1].timestamp,
       meanValue: Math.round(mean * 100) / 100,
       medianValue: Math.round(median * 100) / 100,
-      minValue: Math.round(min * 100) / 100,
-      maxValue: Math.round(max * 100) / 100,
+      minValue: Math.round(min * 10) / 10,
+      maxValue: Math.round(max * 10) / 10,
       changeRatePerHour: Math.round(slope * 1000) / 1000,
       relativeChangePercent: Math.round(relativeChangePercent * 10) / 10,
       variance: Math.round(variance * 100) / 100,
@@ -204,5 +211,34 @@ export class TrendAnalysisEngine {
       explanation,
       limitations,
     };
+  }
+
+  /**
+   * Evaluates projected outcomes across alternative damping settings.
+   * Damping factors are application-defined heuristic parameters designed to attenuate
+   * linear extrapolation errors over multi-hour horizons. They are NOT calibrated physical laws.
+   */
+  public static evaluateDampingSensitivity(
+    baselineValue: number,
+    changeRatePerHour: number,
+    horizonHours: number,
+    customFactors: number[] = [1.0, 0.85, 0.70, 0.50, 0.30]
+  ): DampingSensitivityOption[] {
+    return customFactors.map((factor) => {
+      const delta = changeRatePerHour * horizonHours * factor;
+      const projected = Math.max(0, Math.round((baselineValue + delta) * 10) / 10);
+      const label =
+        factor === 1.0
+          ? "100% (Unattenuated Linear Extrapolation)"
+          : `${Math.round(factor * 100)}% Heuristic Damping`;
+
+      return {
+        dampingFactor: factor,
+        dampingLabel: label,
+        projectedDelta: Math.round(delta * 10) / 10,
+        projectedValue: projected,
+        isHeuristicParameter: true,
+      };
+    });
   }
 }

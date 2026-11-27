@@ -61,8 +61,23 @@ export async function GET(request: NextRequest) {
       forecasts = predictiveRepository.getForecastsByLocation("delhi-anand-vihar", { horizon, pollutant, limit });
     }
 
+    const nowMs = Date.now();
+    const enrichedForecasts = forecasts.map((fc) => {
+      const targetMs = new Date(fc.targetTimestamp).getTime();
+      const genMs = new Date(fc.generationTimestamp).getTime();
+      const isElapsed = nowMs > targetMs;
+      const isStale = (nowMs - genMs) > (24 * 3600 * 1000);
+      return {
+        ...fc,
+        isStale: isStale || isElapsed,
+        staleNotice: (isStale || isElapsed)
+          ? "Target forecast horizon has elapsed or telemetry is >24h old; this record represents historical retrospective projection data."
+          : null,
+      };
+    });
+
     return NextResponse.json(
-      { success: true, forecasts, count: forecasts.length },
+      { success: true, forecasts: enrichedForecasts, count: enrichedForecasts.length },
       { status: 200, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
     );
   } catch (error) {

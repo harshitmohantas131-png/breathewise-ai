@@ -298,6 +298,11 @@ export function PredictiveDashboardShell() {
               {latestObs?.unit || "µg/m³"} (PM2.5)
             </span>
           </div>
+          {riskAssessment?.observedCPCBPM25Category && (
+            <div className="text-[11px] font-semibold text-charcoal-700">
+              CPCB Tier: {riskAssessment.observedCPCBPM25Category} | EPA: {riskAssessment.observedUSEPAPM25Category || "N/A"}
+            </div>
+          )}
           <p className="text-xs text-muted-foreground flex items-center gap-1">
             <Clock className="h-3 w-3" />
             <span>
@@ -354,6 +359,11 @@ export function PredictiveDashboardShell() {
               {forecast?.unit || "µg/m³"}
             </span>
           </div>
+          {forecast?.uncertaintyRange && (
+            <div className="text-[11px] font-semibold text-charcoal-700">
+              Range: {forecast.uncertaintyRange.rangeMin} – {forecast.uncertaintyRange.rangeMax} {forecast.unit} (Illustrative Uncalibrated Range)
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">
             {forecast?.predictedChangePercent != null
               ? `${forecast.predictedChangePercent > 0 ? "+" : ""}${forecast.predictedChangePercent.toFixed(1)}% projected delta`
@@ -551,10 +561,10 @@ export function PredictiveDashboardShell() {
         </div>
 
         <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900 space-y-1">
-          <p className="font-semibold">Contextual Dispersion Notice:</p>
+          <p className="font-semibold">Contextual Dispersion & Stagnation Notice:</p>
           <p>
             {forecast?.weatherInfluence?.meteorologicalContext ||
-              "Cool nocturnal temperatures and calm surface winds (< 1.5 m/s) inhibit vertical atmospheric mixing. Meteorological variables describe boundary dispersion capacity and do NOT imply direct mechanical causation."}
+              "Cool ambient temperatures and calm surface winds (< 1.5 m/s) indicate localized stagnation potential. Meteorological parameters describe horizontal/vertical dispersion capacity and do NOT confirm a thermal inversion without vertical atmospheric sounding data. Weather inputs never elevate forecast confidence ratings."}
           </p>
         </div>
       </div>
@@ -625,7 +635,10 @@ export function PredictiveDashboardShell() {
           <span>Scientific Methodology & Forecast Limitations</span>
         </h4>
         <p>
-          <strong>Methodology:</strong> {forecast?.methodology || "Deterministic Recency-Weighted Trend Projection"} (Version {forecast?.methodologyVersion || "1.0.0"}). Uses weighted least-squares regression across verified single-location cohorts with horizon damping factors (85% for 6h, 70% for 12h, 50% for 24h) to avoid unbounded extrapolation.
+          <strong>Methodology:</strong> {forecast?.methodology || "Deterministic Recency-Weighted Trend Projection"} (Version {forecast?.methodologyVersion || "1.0.1"}). Uses weighted least-squares regression across verified single-location cohorts with application-defined heuristic damping factors (85% for 6h, 70% for 12h, 50% for 24h) to attenuate extrapolation error over longer horizons.
+        </p>
+        <p>
+          <strong>Uncertainty & Benchmarks:</strong> Uncertainty ranges are illustrative and uncalibrated; they do not represent statistical confidence intervals or coverage probabilities. Risk tiers evaluate PM2.5 concentrations against CPCB 2014 24-hr sub-index breakpoints and do NOT constitute the official composite CPCB AQI (which requires at least 3 pollutants including PM2.5 or PM10).
         </p>
         <p>
           <strong>Evidence Requirements:</strong> Requires a minimum of 4 observations across $\ge 3$ hours for 6h, 6 observations across $\ge 6$ hours for 12h, and 12 observations across $\ge 12$ hours for 24h. Cohorts mixing CAAQMS regulatory reference monitors with indicative sensors or differing calibration states are strictly rejected.

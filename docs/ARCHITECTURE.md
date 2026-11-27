@@ -998,13 +998,14 @@ Generates 4 distinct, deterministic guidance categories:
   - Dedicated seed intervention `intv-predictive-monitoring`: Provides 24 hours of sequential hourly PM2.5 telemetry for Anand Vihar without contaminating Level 9 intervention outcome timelines.
 
 ### 19.8 API Endpoints & Route Contracts
-All 5 endpoints enforce Node.js runtime (`export const runtime = "nodejs"`), dynamic rendering (`export const dynamic = "force-dynamic"`), token-bucket rate limiting (30 req/min), 32KB payload validation, and CSRF origin verification on POST:
+All 6 endpoints enforce Node.js runtime (`export const runtime = "nodejs"`), dynamic rendering (`export const dynamic = "force-dynamic"`), token-bucket rate limiting (30 req/min), 32KB payload validation, and CSRF origin verification on POST:
 1. `POST /api/predictive/forecasts`: Generates and persists deterministic forecasts and risk assessments.
-2. `GET /api/predictive/forecasts`: Queries recent forecasts by location and horizon.
+2. `GET /api/predictive/forecasts`: Queries recent forecasts by location and horizon with staleness disclosures.
 3. `GET /api/predictive/history`: Queries historical forecast and risk evaluations with immutable snapshots.
 4. `GET /api/predictive/trends`: Evaluates trend analysis and returns observation time-series.
 5. `GET /api/predictive/risk-assessments`: Queries active risk assessments by location and risk level.
 6. `GET /api/predictive/recommendations`: Generates real-time preparedness recommendations based on current and projected conditions.
+7. `GET /api/predictive/backtest`: Executes retrospective backtesting on historical observation windows without future-data leakage.
 
 ### 19.9 Predictive Intelligence Dashboard (`/predictive-intelligence`)
 Interactive Next.js App Router client dashboard at `src/app/predictive-intelligence/page.tsx` featuring:
@@ -1015,6 +1016,59 @@ Interactive Next.js App Router client dashboard at `src/app/predictive-intellige
 - Risk intelligence badge matrix displaying current severity and potential deterioration risk.
 - 4-category actionable preparedness recommendations grid with priority badges.
 - Historical prediction audit log table verifying reproducible data provenance.
+
+---
+
+## 20. Level 10.0.1 — Predictive Scientific Integrity, Forecast Validation & Risk Classification Audit
+
+Level 10.0.1 conducts a strict scientific integrity, environmental benchmark, uncertainty, and retrospective validation audit of the Predictive Air Quality & Risk Intelligence subsystem:
+
+### 20.1 Correct CPCB PM2.5 Classification & Decimal Boundaries
+- **CPCB 2014 6-Tier Sub-Index Breakpoints (`classifyCPCBPM25Concentration`):**
+  - `0.0 – 30.0 µg/m³`: **Good** (Sub-index 0–50)
+  - `30.1 – 60.0 µg/m³`: **Satisfactory** (Sub-index 51–100)
+  - `60.1 – 90.0 µg/m³`: **Moderate** (Sub-index 101–200)
+  - `90.1 – 120.0 µg/m³`: **Poor** (Sub-index 201–300)
+  - `120.1 – 250.0 µg/m³`: **Very Poor** (Sub-index 301–400)
+  - `Above 250.0 µg/m³`: **Severe** (Sub-index 401–500+)
+- **Decimal Boundary Testing:** Verified that all decimal transitions immediately below, at, and above breakpoints (e.g. 30.0 vs 30.1, 60.0 vs 60.1, 90.0 vs 90.1, 120.0 vs 120.1, 250.0 vs 250.1) categorize accurately.
+- **Single-Pollutant Sub-Index vs Composite AQI Mandate:**
+  - Enforces the statutory rule that evaluating PM2.5 alone provides a pollutant sub-index or concentration category, NOT the complete official composite CPCB AQI.
+  - Implements `validateOfficialCPCBCompositeEligibility`: An official CPCB AQI requires monitoring of at least 3 criteria pollutants, at least one of which MUST be PM2.5 or PM10. If fewer than 3 pollutants are monitored, composite AQI reporting is withheld and output is explicitly designated as a single-pollutant sub-index.
+- **US EPA 40 CFR Part 58 Separation:**
+  - Implements `classifyUSEPAPM25Concentration` with distinct US EPA 2018 breakpoints (Good: 0–12.0, Moderate: 12.1–35.4, Unhealthy for Sensitive: 35.5–55.4, Unhealthy: 55.5–150.4, Very Unhealthy: 150.5–250.4, Hazardous: >250.4 µg/m³).
+  - Preserves authoritative source and document citations for every benchmark.
+
+### 20.2 Damping Model Audit & Sensitivity Evaluation
+- **Classification as Heuristic Parameters:** Horizon damping factors (85% at 6h, 70% at 12h, 50% at 24h) are formally designated as `application_defined_heuristic_parameter` entries.
+- **Removal of Unsupported Claims:** Removed claims that damping factors enforce atmospheric physics or conservation of mass. Damping exists solely as an empirical heuristic to attenuate linear extrapolation divergence over multi-hour horizons.
+- **Damping Sensitivity Analysis (`TrendAnalysisEngine.evaluateDampingSensitivity`):**
+  - Evaluates projected outcomes across alternative damping settings (100% un-damped, 85%, 70%, 50%, 30%) to ensure total transparency.
+- **Insufficient Evidence Handling:** If observational criteria are not satisfied ($N < 4$ or span $< 3$h or stale telemetry), forecasts are strictly suppressed (`isEligible: false`, `predictedValue: null`, `confidenceClassification: "insufficient_evidence"`).
+
+### 20.3 Uncertainty Range Integrity & Volatility Monotonicity
+- **Illustrative Model-Based Designation (`IllustrativeUncertaintyRange`):**
+  - Outputs are explicitly marked `isCalibrated: false` and `calibrationStatus: "uncalibrated_heuristic"`.
+  - Discloses that bounds are NOT calibrated prediction intervals and do not imply 90% or 95% coverage probabilities.
+- **Volatility & Horizon Monotonicity:**
+  - Half-width formula: $\text{halfWidth} = \max\left(\text{floor}, \sigma \cdot \sqrt{h / 6} \cdot (1 + CV)\right)$.
+  - Guaranteed that range width strictly increases as volatility ($CV$ or $\sigma$) increases, never shrinking misleadingly.
+  - Non-negative concentration floor ($rangeMin \ge 0$) protects zero and near-zero concentrations safely.
+
+### 20.4 Weather Classification Correction & Vertical Sounding Requirement
+- **Inversion Confirmation Guardrail:**
+  - Low wind speed and cool temperature alone are classified strictly as `stagnationPotential: "high"` and `stabilityClassification: "stable"`.
+  - Unless verified vertical atmospheric temperature sounding evidence (e.g. radiosonde lapse rate $\frac{dT}{dz} > 0$) is available, thermal inversion is designated as `inversionEvidenceStatus: "unconfirmed_risk_only"`.
+  - Precipitation is classified as contextual wet-scavenging potential, NOT guaranteed pollutant removal.
+  - Meteorological conditions NEVER silently upgrade forecast confidence.
+
+### 20.5 Historical Forecast Backtesting Framework (`HistoricalBacktestingEngine`)
+- **Zero Future-Data Leakage:** Reconstructs historical forecast windows by strictly filtering observations with timestamp $\le T_{\text{eval}}$.
+- **Target Horizon Pairing:** Evaluates projected values against actual historical observations recorded at $T_{\text{eval}} + h$ within an allowable $\pm 45$-minute tolerance window.
+- **Sample Accounting:** Transparently accounts for total evaluation windows, eligible forecast runs, paired evaluations, missing target observations, and excluded samples.
+- **MAE & RMSE Thresholds:** Reports Mean Absolute Error and Root Mean Square Error ONLY when paired sample count $N \ge 3$. If $N < 3$, metrics are withheld with explicit insufficient validation data disclosures.
+- **API Integration:** Exposed via `GET /api/predictive/backtest`.
+
 
 
 

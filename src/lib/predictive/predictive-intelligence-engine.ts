@@ -4,17 +4,18 @@ import {
   PredictionHorizon,
   PredictionConfidence,
   WeatherInfluenceData,
+  IllustrativeUncertaintyRange,
 } from "@/types/predictive";
 import { TrendAnalysisEngine } from "./trend-analysis-engine";
 
 export const PREDICTION_METHODOLOGY_NAME = "Deterministic Recency-Weighted Trend Projection";
-export const PREDICTION_METHODOLOGY_VERSION = "1.0.0";
+export const PREDICTION_METHODOLOGY_VERSION = "1.0.1";
 
 export interface HorizonRequirements {
   minObservations: number;
   minSpanHours: number;
   maxGapHours: number;
-  dampingFactor: number;
+  dampingFactor: number; // Application-defined heuristic parameter
 }
 
 export const HORIZON_RULES: Record<PredictionHorizon, HorizonRequirements> = {
@@ -24,12 +25,15 @@ export const HORIZON_RULES: Record<PredictionHorizon, HorizonRequirements> = {
 };
 
 /**
- * PredictiveIntelligenceEngine
+ * PredictiveIntelligenceEngine (Level 10.0.1 Audited)
  *
  * Implements transparent, reproducible, deterministic baseline near-term air quality forecasting.
  * Strictly adheres to empirical observational requirements:
  * - Never forces a numerical prediction when evidence is insufficient.
  * - Rejects stale, negative, non-finite, duplicate, or methodologically mismatched telemetry.
+ * - Classifies damping factors as application-defined heuristic parameters (not physical laws).
+ * - Generates illustrative uncalibrated uncertainty ranges (never misleading confidence intervals).
+ * - Treats confidence ratings as evidence-quality indicators, not statistical probabilities.
  * - Records full input provenance snapshot for exact reproducibility.
  */
 export class PredictiveIntelligenceEngine {
@@ -95,7 +99,15 @@ export class PredictiveIntelligenceEngine {
       geographicReference,
     };
 
-    // Stale telemetry check
+    // Stale telemetry check (if latest observation is > 24 hours old)
+    if (validObs.length > 0) {
+      const latestTime = new Date(validObs[validObs.length - 1].timestamp).getTime();
+      const ageHours = (generationTime.getTime() - latestTime) / (3600 * 1000);
+      if (ageHours > 24.0) {
+        limitations.push(`Stale telemetry violation: Latest observation is ${ageHours.toFixed(1)}h old (> 24h threshold). Live prediction requires current telemetry.`);
+      }
+    }
+
     const staleObs = validObs.filter((o) => o.dataFreshness === "stale");
     if (staleObs.length > 0) {
       limitations.push("Stale telemetry violation: Input dataset contains expired or stale observations.");
@@ -151,6 +163,7 @@ export class PredictiveIntelligenceEngine {
 
     // Check temporal span
     let spanHours = 0;
+    let maxGap = 0;
     if (validObs.length >= 2) {
       const t0 = new Date(validObs[0].timestamp).getTime();
       const tN = new Date(validObs[validObs.length - 1].timestamp).getTime();
@@ -162,7 +175,6 @@ export class PredictiveIntelligenceEngine {
       }
 
       // Check max temporal gap
-      let maxGap = 0;
       for (let i = 1; i < validObs.length; i++) {
         const gap = (new Date(validObs[i].timestamp).getTime() - new Date(validObs[i - 1].timestamp).getTime()) / (3600 * 1000);
         if (gap > maxGap) {
@@ -185,7 +197,7 @@ export class PredictiveIntelligenceEngine {
       const tempStr = weatherData.temperatureCelsius != null ? `${weatherData.temperatureCelsius}°C` : "N/A";
       const humStr = weatherData.relativeHumidityPercent != null ? `${weatherData.relativeHumidityPercent}%` : "N/A";
       const windStr = weatherData.windSpeedMps != null ? `${weatherData.windSpeedMps} m/s` : "N/A";
-      weatherAssociationNote = `Observed meteorological context: Temp ${tempStr}, RH ${humStr}, Wind ${windStr} (${weatherData.source}). Meteorological conditions correlate with dispersion boundary layers but do not establish certified pollutant causation.`;
+      weatherAssociationNote = `Observed meteorological context: Temp ${tempStr}, RH ${humStr}, Wind ${windStr} (${weatherData.source}). Meteorological conditions correlate with dispersion boundary layers but do not establish certified pollutant causation, and cannot elevate prediction confidence.`;
     }
 
     // Determine eligibility
@@ -216,6 +228,8 @@ export class PredictiveIntelligenceEngine {
         trendClassification: trendAnalysis.trend,
         confidenceClassification: "insufficient_evidence",
         confidenceJustification: `Prediction withheld due to empirical limitations: ${limitations.join("; ")}`,
+        uncertaintyRange: null,
+        dampingSensitivity: [],
         weatherInfluence: weatherData,
         weatherAssociationNote,
         limitations,
@@ -227,24 +241,53 @@ export class PredictiveIntelligenceEngine {
     }
 
     // 2. Deterministic Prediction Computation
-    // Baseline value = latest valid observation
     const latestObs = validObs[validObs.length - 1];
     const baselineValue = latestObs.value;
     const slope = trendAnalysis.changeRatePerHour || 0; // unit per hour
 
-    // Apply damped physical projection
+    // Apply damped heuristic projection
     const rawDelta = slope * horizonHours * rules.dampingFactor;
     const rawPredicted = baselineValue + rawDelta;
-    // Physical constraint: air quality concentration cannot fall below zero
+    // Physical non-negative concentration floor
     const predictedValue = Math.max(0, Math.round(rawPredicted * 10) / 10);
     const predictedChangePercent =
       baselineValue > 0
         ? Math.round(((predictedValue - baselineValue) / baselineValue) * 1000) / 10
         : 0;
 
-    // 3. Confidence Classification
-    const count = validObs.length;
+    // 3. Illustrative Uncalibrated Uncertainty Range
+    // Monotonicity: half-width increases strictly with standard deviation (sigma), volatility (CV), and horizon
+    const stdDev = trendAnalysis.variance != null ? Math.sqrt(trendAnalysis.variance) : 0;
     const cv = trendAnalysis.volatilityIndex || 0;
+    const horizonScale = Math.sqrt(horizonHours / 6.0); // 1.0 at 6h, ~1.41 at 12h, 2.0 at 24h
+    const floorHalfWidth = Math.max(predictedValue * 0.10, 2.0);
+    const volatilityScaledWidth = stdDev * horizonScale * (1.0 + cv);
+    const halfWidth = Math.round(Math.max(floorHalfWidth, volatilityScaledWidth) * 10) / 10;
+
+    const rangeMin = Math.max(0, Math.round((predictedValue - halfWidth) * 10) / 10);
+    const rangeMax = Math.round((predictedValue + halfWidth) * 10) / 10;
+
+    const uncertaintyRange: IllustrativeUncertaintyRange = {
+      rangeMin,
+      rangeMax,
+      halfWidth,
+      isCalibrated: false,
+      calibrationStatus: "uncalibrated_heuristic",
+      methodologyDescription:
+        "Illustrative model-based uncertainty range derived from input observation standard deviation, coefficient of variation, and projection horizon scaling.",
+      disclaimer:
+        "This uncertainty range is an illustrative heuristic estimate based on recent observational dispersion. It is NOT a statistically calibrated prediction interval or confidence interval and does not guarantee a specific coverage probability (e.g., 90% or 95%).",
+    };
+
+    // 4. Damping Sensitivity Options
+    const dampingSensitivity = TrendAnalysisEngine.evaluateDampingSensitivity(
+      baselineValue,
+      slope,
+      horizonHours
+    );
+
+    // 5. Confidence Classification (Evidence Quality Rating, NOT probability of correctness)
+    const count = validObs.length;
     let confidence: PredictionConfidence = "low";
     let justification = "";
 
@@ -252,28 +295,34 @@ export class PredictiveIntelligenceEngine {
     const isCertified = calibrationState === "regulatory_certified" || isRegulatory;
 
     if (
-      count >= (horizon === "24h" ? 18 : 12) &&
-      spanHours >= (horizon === "24h" ? 18 : 10) &&
+      count >= (horizon === "24h" ? 20 : 12) &&
+      spanHours >= (horizon === "24h" ? 20 : 10) &&
       isCertified &&
-      cv <= 0.20 &&
+      cv <= (horizon === "24h" ? 0.15 : 0.20) &&
+      maxGap <= 3.0 &&
       trendAnalysis.trend !== "volatile"
     ) {
       confidence = "high";
-      justification = `High empirical coverage (${count} observations across ${spanHours.toFixed(1)}h), regulatory-certified monitoring methodology, low volatility (CV: ${(cv * 100).toFixed(1)}%), and consistent trend alignment.`;
+      justification = `High observational evidence quality (High empirical coverage: ${count} continuous readings across ${spanHours.toFixed(1)}h), certified monitoring, low volatility (CV: ${(cv * 100).toFixed(1)}%), max gap <= 3h, and consistent trend trajectory. Rating reflects empirical evidence density, not statistical correctness probability.`;
     } else if (
       count >= rules.minObservations + 2 &&
+      spanHours >= rules.minSpanHours &&
       cv <= 0.35 &&
+      maxGap <= rules.maxGapHours &&
       trendAnalysis.trend !== "volatile"
     ) {
       confidence = "moderate";
-      justification = `Adequate observational history (${count} observations, ${spanHours.toFixed(1)}h span) and acceptable variance (CV: ${(cv * 100).toFixed(1)}%) supporting a directional near-term projection.`;
+      justification = `Moderate observational evidence quality: ${count} observations across ${spanHours.toFixed(1)}h span with acceptable variance (CV: ${(cv * 100).toFixed(1)}%). Rating indicates sufficient baseline data for directional extrapolation.`;
     } else {
       confidence = "low";
-      justification = `Sparse observation history (count: ${count}, span: ${spanHours.toFixed(1)}h) or elevated local fluctuation (CV: ${(cv * 100).toFixed(1)}%) limits projection certainty.`;
+      justification = `Low observational evidence quality: Limited observation depth (count: ${count}, span: ${spanHours.toFixed(1)}h), larger temporal gaps (${maxGap.toFixed(1)}h), uncalibrated sensors, or elevated volatility (CV: ${(cv * 100).toFixed(1)}%).`;
     }
 
     limitations.push(
-      `Baseline deterministic projection based on empirical trend extrapolation with ${Math.round(rules.dampingFactor * 100)}% horizon damping factor.`
+      `Baseline deterministic projection calculated with an application-defined ${Math.round(rules.dampingFactor * 100)}% horizon damping factor. This factor is an empirical heuristic to attenuate extrapolation error over longer horizons, not a calibrated physical law.`
+    );
+    limitations.push(
+      uncertaintyRange.disclaimer
     );
     limitations.push(
       "Unanticipated meteorological shifts (e.g. abrupt wind shifts, sudden precipitation, regional biomass plumes) can rapidly decouple actual concentrations from baseline trend projections."
@@ -300,6 +349,8 @@ export class PredictiveIntelligenceEngine {
       trendClassification: trendAnalysis.trend,
       confidenceClassification: confidence,
       confidenceJustification: justification,
+      uncertaintyRange,
+      dampingSensitivity,
       weatherInfluence: weatherData,
       weatherAssociationNote,
       limitations,

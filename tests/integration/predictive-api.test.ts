@@ -316,4 +316,25 @@ describe("Level 10.0: Predictive Air Quality & Risk Intelligence API Integration
       });
     });
   });
+
+  describe("8. Historical Forecast Backtesting API (GET /api/predictive/backtest)", () => {
+    it("returns 200 OK with backtest evaluation report without future-data leakage", async () => {
+      const { GET: handleBacktest } = await import("@/app/api/predictive/backtest/route");
+      const req = new NextRequest(
+        "http://localhost:3000/api/predictive/backtest?locationId=delhi-anand-vihar&pollutant=PM2.5&horizon=6h&limit=24&stepHours=2",
+        { headers: { Origin: "http://localhost:3000" } }
+      );
+
+      const res = await handleBacktest(req);
+      expect(res.status).toBe(200);
+      const data = await res.json();
+
+      expect(data.validationType).toBe("retrospective_backtesting");
+      expect(data.locationId).toBe("delhi-anand-vihar");
+      expect(data.horizon).toBe("6h");
+      expect(data.provenanceDisclaimer).toContain("Retrospective backtesting report");
+      expect(data.metrics).toBeDefined();
+      expect(typeof data.totalWindowsEvaluated).toBe("number");
+    });
+  });
 });
