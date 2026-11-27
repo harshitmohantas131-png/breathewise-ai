@@ -155,10 +155,21 @@ export async function POST(
 
     const data = parseResult.data;
 
-    // Cross-intervention integrity check: if body has interventionId, verify match
+    // Resource ID Mismatch Defense: if body has interventionId, verify match
     if (data.interventionId && data.interventionId !== interventionId) {
       return NextResponse.json(
-        { error: "Mismatched intervention ID in request body and path parameter.", code: "MISMATCHED_INTERVENTION_ID" },
+        { error: "Resource ID mismatch: interventionId in payload does not match route path.", code: "RESOURCE_ID_MISMATCH" },
+        { status: 400 }
+      );
+    }
+
+    // Client Verification Tampering Defense: Client cannot self-certify 'independently_verified'
+    if (data.verificationStatus === "independently_verified") {
+      return NextResponse.json(
+        {
+          error: "Clients cannot directly self-assign 'independently_verified' status. Observations must be verified via third-party audit or official telemetry ingestion.",
+          code: "FORGED_VERIFICATION_STATUS",
+        },
         { status: 400 }
       );
     }

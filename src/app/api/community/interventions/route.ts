@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { interventionRepository } from "@/lib/community/intervention-repository";
+import { campaignRepository } from "@/lib/community/campaign-repository";
 import { CreateInterventionSchema } from "@/lib/validation/community-intervention-schema";
 import { getSessionFromRequest, verifyCommunityAccess } from "@/lib/auth/session-manager";
 import { campaignRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
@@ -138,6 +139,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { error: "Only community organizers or owners can register interventions.", code: "INSUFFICIENT_PERMISSIONS" },
         { status: 403 }
+      );
+    }
+
+    // Resource ID Mismatch Defense: Verify that campaignId exists and belongs to targetCommunityId
+    const campaign = campaignRepository.getById(data.campaignId);
+    if (!campaign) {
+      return NextResponse.json(
+        { error: `Referenced campaign with ID '${data.campaignId}' not found.`, code: "NOT_FOUND" },
+        { status: 404 }
+      );
+    }
+    if (campaign.communityId !== targetCommunityId) {
+      return NextResponse.json(
+        {
+          error: "Resource ID mismatch: Referenced campaign does not belong to the target community.",
+          code: "RESOURCE_ID_MISMATCH",
+        },
+        { status: 400 }
       );
     }
 

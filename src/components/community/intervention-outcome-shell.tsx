@@ -360,9 +360,16 @@ export function InterventionOutcomeShell() {
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-charcoal-600 capitalize">
-                          {intv.category.replace(/_/g, " ")}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-xs font-semibold px-2 py-0.5 rounded bg-muted text-charcoal-600 capitalize">
+                            {intv.category.replace(/_/g, " ")}
+                          </span>
+                          {intv.isDemo && (
+                            <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300">
+                              DEMO
+                            </span>
+                          )}
+                        </div>
                         <span
                           className={cn(
                             "text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded",
@@ -397,10 +404,15 @@ export function InterventionOutcomeShell() {
               <div className="p-5 rounded-xl border border-border bg-surface shadow-sm space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold uppercase tracking-wider text-forest-700 bg-forest-50 px-2 py-0.5 rounded">
                         {selectedIntervention.category.replace(/_/g, " ")}
                       </span>
+                      {selectedIntervention.isDemo && (
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded">
+                          DEMO BENCHMARK
+                        </span>
+                      )}
                       <span className="text-xs text-charcoal-400">•</span>
                       <span className="text-xs text-charcoal-500">ID: {selectedIntervention.id}</span>
                     </div>
@@ -545,6 +557,12 @@ export function InterventionOutcomeShell() {
                   {assessment?.causalityDisclaimer ||
                     "Temporal air quality improvement must not be interpreted as certified proof of intervention causality. Ambient particulate concentrations are strongly governed by regional meteorology (seasonal boundary-layer inversion, wind speed, and regional crop-residue transport). Local community interventions mitigate localized exposure but cannot singlehandedly reverse city-wide atmospheric airshed conditions."}
                 </p>
+                <div className="pt-2 border-t border-amber-200/80 text-[11px] text-amber-900">
+                  <span className="font-semibold text-amber-950">Change Interpretation Protocol:</span>{" "}
+                  {assessment?.changeInterpretationMethodology === "application_defined_change_tolerance"
+                    ? `Application-Defined Change Tolerance (±${assessment?.changeTolerancePercentage ?? 5.0}%). This descriptive heuristic does not represent a scientifically proven boundary filtering out meteorological background noise.`
+                    : "Descriptive observation comparison."}
+                </div>
                 {assessment && assessment.confoundingFactors.length > 0 && (
                   <div className="pt-2 border-t border-amber-200/80">
                     <span className="text-[11px] font-semibold text-amber-800 block mb-1">Identified Atmospheric Confounders:</span>

@@ -12,6 +12,11 @@ export type InterventionCategory =
 
 export type InterventionStatus = "planned" | "active" | "completed" | "cancelled";
 
+export const APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT = 5.0;
+
+export const TOLERANCE_INTERPRETATION_DISCLOSURE =
+  "Advisory: A ±5.0% change tolerance band is an application-defined operational threshold used for descriptive reporting. It is not a scientifically proven boundary filtering out atmospheric or meteorological background noise in urban airsheds.";
+
 export interface CommunityIntervention {
   id: string;
   campaignId: string;
@@ -27,6 +32,7 @@ export interface CommunityIntervention {
   actualEndDate: string | null;
   status: InterventionStatus;
   expectedOutcomeIndicators: string[];
+  isDemo?: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -80,6 +86,7 @@ export interface EnvironmentalObservation {
   isCorrection: boolean;
   originalRecordId: string | null;
   correctionReason: string | null;
+  isDemo?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -139,6 +146,10 @@ export interface InterventionOutcomeAssessment {
   missingDataExplanation: string | null;
   confoundingFactors: string[];
   causalityDisclaimer: string;
+  changeInterpretationMethodology?: string;
+  changeTolerancePercentage?: number;
+  statisticalInterpretation?: string;
+  isDemo?: boolean;
   evaluatedBy: string;
   createdAt: string;
 }

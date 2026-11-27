@@ -509,6 +509,7 @@ const MIGRATIONS: Migration[] = [
           actual_end_date TEXT,
           status TEXT NOT NULL CHECK (status IN ('planned', 'active', 'completed', 'cancelled')),
           expected_outcome_indicators TEXT NOT NULL, -- JSON array
+          is_demo INTEGER NOT NULL DEFAULT 0,
           created_by TEXT NOT NULL REFERENCES users(id),
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL
@@ -568,6 +569,10 @@ const MIGRATIONS: Migration[] = [
           missing_data_explanation TEXT,
           confounding_factors TEXT NOT NULL, -- JSON array
           causality_disclaimer TEXT NOT NULL,
+          change_interpretation_methodology TEXT,
+          change_tolerance_percentage REAL,
+          statistical_interpretation TEXT,
+          is_demo INTEGER NOT NULL DEFAULT 0,
           evaluated_by TEXT NOT NULL REFERENCES users(id),
           created_at TEXT NOT NULL
         );
@@ -593,8 +598,8 @@ const MIGRATIONS: Migration[] = [
           id, campaign_id, community_id, title, description, category,
           environmental_objective, geographic_scope, planned_start_date, planned_end_date,
           actual_start_date, actual_end_date, status, expected_outcome_indicators,
-          created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          is_demo, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       // Seed Intervention 1: Anand Vihar Anti-Burning Patrol
@@ -602,8 +607,8 @@ const MIGRATIONS: Migration[] = [
         "intv-anand-vihar-anti-burning",
         "camp-delhi-anti-burning-2026",
         "comm-anand-vihar",
-        "Winter Night Vigilance & Anti-Open-Burning Patrols",
-        "Community night patrols across Anand Vihar residential buffer corridors to deter open waste burning and provide warm blanket alternatives to night security staff.",
+        "[DEMO BENCHMARK] Winter Night Vigilance & Anti-Open-Burning Patrols",
+        "[ILLUSTRATIVE DEMO BENCHMARK] Synthetic demonstration scenario; not an independently verified regulatory intervention. Community night patrols across Anand Vihar residential buffer corridors to deter open waste burning and provide warm blanket alternatives to night security staff.",
         "pollution_awareness_activities",
         "Mitigate localized evening and pre-dawn particulate spikes caused by municipal and informal solid waste burning.",
         "Anand Vihar Residential Sector & ISBT Perimeter (2 km radius)",
@@ -613,6 +618,7 @@ const MIGRATIONS: Migration[] = [
         null,
         "active",
         JSON.stringify(["ambient_pm25_concentration", "nighttime_incident_reports", "open_burning_curbs"]),
+        1,
         "user-rwa-owner",
         now,
         now
@@ -623,8 +629,8 @@ const MIGRATIONS: Migration[] = [
         "intv-delhi-school-zero-idling",
         "camp-school-zero-idling-2026",
         "comm-delhi-central",
-        "Campus Gate Clean Air Zone & Zero-Idling Enforcement",
-        "Student and volunteer marshals coordinate with parents, buses, and private cabs to enforce 0-minute engine idling within 300 meters of the school gates during morning and afternoon drop-off.",
+        "[DEMO BENCHMARK] Campus Gate Clean Air Zone & Zero-Idling Enforcement",
+        "[ILLUSTRATIVE DEMO BENCHMARK] Synthetic demonstration scenario; not an independently verified regulatory intervention. Student and volunteer marshals coordinate with parents, buses, and private cabs to enforce 0-minute engine idling within 300 meters of the school gates during morning and afternoon drop-off.",
         "low_emission_transportation",
         "Reduce direct tailpipe emission exposure to elementary and secondary school children during afternoon dismissal peaks.",
         "Central Delhi School District Gate 1 & 2 Buffer (300 m radius)",
@@ -634,6 +640,7 @@ const MIGRATIONS: Migration[] = [
         "2026-11-20",
         "completed",
         JSON.stringify(["gate_zone_pm25", "idling_vehicle_count", "parent_modal_shift"]),
+        1,
         "user-school-organizer",
         now,
         now
@@ -844,8 +851,9 @@ const MIGRATIONS: Migration[] = [
           comparison_methodology, is_comparable, comparability_reasons, evaluation_status,
           baseline_mean, follow_up_mean, absolute_change, percentage_change, unit,
           directional_change, evidence_quality, missing_data_explanation, confounding_factors,
-          causality_disclaimer, evaluated_by, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          causality_disclaimer, change_interpretation_methodology, change_tolerance_percentage,
+          statistical_interpretation, is_demo, evaluated_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
 
       insertAssessment.run(
@@ -877,9 +885,67 @@ const MIGRATIONS: Migration[] = [
           "Citywide odd-even or arterial road traffic flow diversions"
         ]),
         "NON-CAUSALITY NOTICE: Observed micro-environment PM2.5 reductions cannot independently establish that the community zero-idling campaign caused the ambient improvement. Local atmospheric dilution, wind shifts, and regional background variations represent significant confounding factors.",
+        "application_defined_change_tolerance",
+        5.0,
+        "Descriptive cohort comparison only. Observational air quality telemetry does not satisfy parametric independence assumptions; no causal confidence intervals or statistical significance are claimed.",
+        1,
         "user-school-organizer",
         now
       );
+    },
+  },
+  {
+    version: 5,
+    name: "005_evidence_integrity_and_demo_tagging",
+    up: () => {
+      const db = getDb();
+
+      // 1. Column additions to community_interventions if not present
+      const intvCols = db.prepare("PRAGMA table_info(community_interventions)").all() as Array<{ name: string }>;
+      if (!intvCols.some((c) => c.name === "is_demo")) {
+        db.exec("ALTER TABLE community_interventions ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0;");
+      }
+
+      // 2. Column additions to intervention_outcome_assessments if not present
+      const assessCols = db.prepare("PRAGMA table_info(intervention_outcome_assessments)").all() as Array<{ name: string }>;
+      if (!assessCols.some((c) => c.name === "change_interpretation_methodology")) {
+        db.exec("ALTER TABLE intervention_outcome_assessments ADD COLUMN change_interpretation_methodology TEXT;");
+      }
+      if (!assessCols.some((c) => c.name === "change_tolerance_percentage")) {
+        db.exec("ALTER TABLE intervention_outcome_assessments ADD COLUMN change_tolerance_percentage REAL;");
+      }
+      if (!assessCols.some((c) => c.name === "statistical_interpretation")) {
+        db.exec("ALTER TABLE intervention_outcome_assessments ADD COLUMN statistical_interpretation TEXT;");
+      }
+      if (!assessCols.some((c) => c.name === "is_demo")) {
+        db.exec("ALTER TABLE intervention_outcome_assessments ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0;");
+      }
+
+      // 3. Mark seeded benchmark interventions explicitly as demo
+      db.prepare(`
+        UPDATE community_interventions
+        SET is_demo = 1,
+            title = CASE WHEN title LIKE '[DEMO BENCHMARK]%' THEN title ELSE '[DEMO BENCHMARK] ' || title END,
+            description = CASE WHEN description LIKE '[ILLUSTRATIVE DEMO BENCHMARK]%' THEN description ELSE '[ILLUSTRATIVE DEMO BENCHMARK] Synthetic demonstration scenario; not an independently verified regulatory intervention. ' || description END
+        WHERE id IN ('intv-anand-vihar-anti-burning', 'intv-delhi-school-zero-idling')
+      `).run();
+
+      // 4. Mark seeded benchmark observations with demo attribution
+      db.prepare(`
+        UPDATE environmental_observations
+        SET source_attribution = CASE WHEN source_attribution LIKE '[DEMO BENCHMARK]%' THEN source_attribution ELSE '[DEMO BENCHMARK] ' || source_attribution END
+        WHERE intervention_id IN ('intv-anand-vihar-anti-burning', 'intv-delhi-school-zero-idling')
+      `).run();
+
+      // 5. Update seeded assessment
+      db.prepare(`
+        UPDATE intervention_outcome_assessments
+        SET is_demo = 1,
+            change_interpretation_methodology = 'application_defined_change_tolerance',
+            change_tolerance_percentage = 5.0,
+            statistical_interpretation = 'Descriptive cohort comparison only. Observational air quality telemetry does not satisfy parametric independence assumptions; no causal confidence intervals or statistical significance are claimed.'
+        WHERE intervention_id IN ('intv-anand-vihar-anti-burning', 'intv-delhi-school-zero-idling')
+      `).run();
     },
   },
 ];

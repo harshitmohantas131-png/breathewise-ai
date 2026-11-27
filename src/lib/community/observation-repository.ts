@@ -283,6 +283,7 @@ export class ObservationRepository {
       isCorrection: Boolean(row.is_correction),
       originalRecordId: row.original_record_id ? String(row.original_record_id) : null,
       correctionReason: row.correction_reason ? String(row.correction_reason) : null,
+      isDemo: String(row.source_attribution || "").includes("[DEMO BENCHMARK]"),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
     };

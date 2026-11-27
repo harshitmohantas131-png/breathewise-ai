@@ -418,4 +418,107 @@ describe("Level 9.0: Community Intervention Outcome Intelligence API (Integratio
       expect(getData.recommendation).toBeDefined();
     });
   });
+
+  describe("6. Level 9.0.1 Security Integrity & Provenance Audits (Audit H & F)", () => {
+    it("rejects client submission of 'independently_verified' status with 400 FORGED_VERIFICATION_STATUS", async () => {
+      const { rawToken } = createDemoPersonaSession("organizer"); // comm-central-delhi
+      const body = {
+        periodType: "baseline",
+        observationTimestamp: new Date().toISOString(),
+        geographicReference: "Campus Gate 1",
+        providerName: "Central Delhi Sensor",
+        pollutant: "PM2.5",
+        originalValue: 92.5,
+        originalUnit: "ug/m3",
+        originalScale: "raw_concentration",
+        methodology: "indicative_low_cost_sensor",
+        sourceAttribution: "Self-Reported Station",
+        verificationStatus: "independently_verified", // FORGERY ATTEMPT
+      };
+
+      const req = new NextRequest(
+        "http://localhost:3000/api/community/interventions/intv-delhi-school-zero-idling/observations",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${rawToken}`,
+            Origin: "http://localhost:3000",
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      const res = await handleObservationsPost(req, { params: { interventionId: "intv-delhi-school-zero-idling" } });
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.code).toBe("FORGED_VERIFICATION_STATUS");
+    });
+
+    it("rejects intervention creation when campaignId belongs to a different community (RESOURCE_ID_MISMATCH)", async () => {
+      const { rawToken } = createDemoPersonaSession("owner"); // comm-anand-vihar
+      const body = {
+        campaignId: "camp-school-zero-idling-2026", // Belongs to comm-delhi-central!
+        communityId: "comm-anand-vihar",
+        title: "Cross-Community Campaign Substitution Attack",
+        description: "Attempting to link Anand Vihar intervention to Central Delhi campaign.",
+        category: "low_emission_transportation",
+        environmentalObjective: "Testing IDOR cross-link defense.",
+        geographicScope: "Sector 4",
+        plannedStartDate: "2026-11-27",
+        plannedEndDate: "2026-12-10",
+        expectedOutcomeIndicators: ["pm25"],
+      };
+
+      const req = new NextRequest("http://localhost:3000/api/community/interventions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${rawToken}`,
+          Origin: "http://localhost:3000",
+        },
+        body: JSON.stringify(body),
+      });
+
+      const res = await handleInterventionsPost(req);
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.code).toBe("RESOURCE_ID_MISMATCH");
+    });
+
+    it("rejects observation recording when body interventionId mismatches path parameter (RESOURCE_ID_MISMATCH)", async () => {
+      const { rawToken } = createDemoPersonaSession("owner");
+      const body = {
+        interventionId: "intv-delhi-school-zero-idling", // Mismatch with path parameter!
+        periodType: "baseline",
+        observationTimestamp: new Date().toISOString(),
+        geographicReference: "Anand Vihar Sector 4",
+        providerName: "DPCC_CAAQMS",
+        pollutant: "PM2.5",
+        originalValue: 180.0,
+        originalUnit: "ug/m3",
+        originalScale: "raw_concentration",
+        methodology: "regulatory_reference_station",
+        sourceAttribution: "DPCC Feed",
+      };
+
+      const req = new NextRequest(
+        "http://localhost:3000/api/community/interventions/intv-anand-vihar-anti-burning/observations",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${rawToken}`,
+            Origin: "http://localhost:3000",
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      const res = await handleObservationsPost(req, { params: { interventionId: "intv-anand-vihar-anti-burning" } });
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.code).toBe("RESOURCE_ID_MISMATCH");
+    });
+  });
 });

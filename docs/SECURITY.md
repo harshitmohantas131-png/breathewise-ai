@@ -230,15 +230,15 @@ BreatheWiseAI maintains exactly **26 API routes**. Every route explicitly declar
 | Endpoint | Method | Owner | Organizer | Contributor | Viewer | Unauthenticated | Guardrails & Data Integrity |
 |---|---|:---:|:---:|:---:|:---:|:---:|---|
 | `/api/community/interventions` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Community membership check; cross-community isolation (403 `CROSS_COMMUNITY_DENIED`) |
-| `/api/community/interventions` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Zod schema validation; CSRF verification; 32KB payload check |
+| `/api/community/interventions` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Zod schema validation; CSRF verification; 32KB payload check; Campaign-community isolation (400 `RESOURCE_ID_MISMATCH`) |
 | `/api/community/interventions/[id]` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | 404 for missing IDs; cross-community isolation |
 | `/api/community/interventions/[id]` | PATCH | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Audit logging with actor ID; status transition constraints |
 | `/api/community/interventions/[id]` | DELETE | Allowed | Denied (403) | Denied (403) | Denied (403) | Denied (401) | **Deletion Safeguard:** Rejects deletion if observations exist (400 `INTERVENTION_DELETE_FORBIDDEN`) |
 | `/api/community/interventions/[id]/observations` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Filterable by period type and pollutant |
-| `/api/community/interventions/[id]/observations` | POST | Allowed | Allowed | Allowed | Denied (403) | Denied (401) | Viewer role is read-only; records actor ID; CSRF validation |
+| `/api/community/interventions/[id]/observations` | POST | Allowed | Allowed | Allowed | Denied (403) | Denied (401) | Viewer role is read-only; records actor ID; CSRF validation; Body-path ID matching (400 `RESOURCE_ID_MISMATCH`); Rejects forged 'independently_verified' (400 `FORGED_VERIFICATION_STATUS`) |
 | `/api/community/observations/[id]` | PATCH | Allowed | Allowed | Owner Only* | Denied (403) | Denied (401) | **Correction Audit Trail:** Contributor can only correct own observations; creates immutable correction record pointing to original |
 | `/api/community/interventions/[id]/outcomes` | GET | Allowed | Allowed | Allowed | Allowed | Denied (401) | Returns chronological evaluations and deterministic recommendations |
-| `/api/community/interventions/[id]/evaluate` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Runs 7 strict comparability checks; suppresses ordinal index percentage deltas; requires non-causality disclaimer |
+| `/api/community/interventions/[id]/evaluate` | POST | Allowed | Allowed | Denied (403) | Denied (403) | Denied (401) | Runs strict comparability checks (methodology, averaging period, duplicates, timestamps); suppresses ordinal index percentage deltas; requires non-causality disclaimer |
 
 ---
 

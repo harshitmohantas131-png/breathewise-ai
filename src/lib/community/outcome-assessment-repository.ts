@@ -24,7 +24,10 @@ export class OutcomeAssessmentRepository {
         absolute_change, percentage_change, unit,
         baseline_summary, follow_up_summary,
         directional_change, evidence_quality, missing_data_explanation,
-        confounding_factors, causality_disclaimer, evaluated_by, created_at
+        confounding_factors, causality_disclaimer,
+        change_interpretation_methodology, change_tolerance_percentage,
+        statistical_interpretation, is_demo,
+        evaluated_by, created_at
       ) VALUES (
         ?, ?, ?,
         ?, ?,
@@ -33,7 +36,10 @@ export class OutcomeAssessmentRepository {
         ?, ?, ?,
         ?, ?,
         ?, ?, ?,
-        ?, ?, ?, ?
+        ?, ?,
+        ?, ?,
+        ?, ?,
+        ?, ?
       )
     `);
 
@@ -59,6 +65,10 @@ export class OutcomeAssessmentRepository {
       assessment.missingDataExplanation,
       JSON.stringify(assessment.confoundingFactors),
       assessment.causalityDisclaimer,
+      assessment.changeInterpretationMethodology ?? "application_defined_change_tolerance",
+      assessment.changeTolerancePercentage ?? 5.0,
+      assessment.statisticalInterpretation ?? null,
+      assessment.isDemo ? 1 : 0,
       assessment.evaluatedBy,
       assessment.createdAt
     );
@@ -223,6 +233,10 @@ export class OutcomeAssessmentRepository {
       missingDataExplanation: row.missing_data_explanation ? String(row.missing_data_explanation) : null,
       confoundingFactors,
       causalityDisclaimer: String(row.causality_disclaimer),
+      changeInterpretationMethodology: row.change_interpretation_methodology ? String(row.change_interpretation_methodology) : "application_defined_change_tolerance",
+      changeTolerancePercentage: row.change_tolerance_percentage !== null && row.change_tolerance_percentage !== undefined ? Number(row.change_tolerance_percentage) : 5.0,
+      statisticalInterpretation: row.statistical_interpretation ? String(row.statistical_interpretation) : undefined,
+      isDemo: row.is_demo !== undefined ? Boolean(row.is_demo) : false,
       evaluatedBy: String(row.evaluated_by),
       createdAt: String(row.created_at),
     };

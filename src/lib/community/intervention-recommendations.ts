@@ -129,7 +129,7 @@ export class InterventionRecommendationEngine {
     return {
       headline: "Maintain Long-Term Monitoring & Scale Up Community Participation",
       summary:
-        "Ambient levels remained within normal background variance (±5%) between baseline and follow-up periods. Individual community actions require cumulative time and regional alignment to yield detectable ambient shifts.",
+        "Ambient levels remained within the application-defined change tolerance band (±5.0%) between baseline and follow-up periods. This descriptive threshold reflects product-level tolerance rather than proof that meteorological background noise has been eliminated. Individual community actions require cumulative time and regional alignment to yield detectable ambient shifts.",
       actionItems: [
         "Continue consistent intervention protocols without premature discontinuation.",
         "Expand participant compliance: increase volunteer or enforcement coverage across the intervention zone.",

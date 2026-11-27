@@ -793,7 +793,7 @@ The engine enforces 7 strict comparability checks before computing deltas:
 
 **Delta Calculations & Scale Guardrails:**
 - **OpenWeather Ordinal 1–5 Index:** Strictly evaluated using categorical directional tier shifts. Percentage deltas are prohibited and explicitly set to `null` to avoid mathematical distortion on non-linear ordinal scales.
-- **Continuous Physical Scales (µg/m³):** Computes absolute delta and percentage change, applying a $\pm 5.0\%$ buffer to filter out normal background meteorological noise.
+- **Continuous Physical Scales (µg/m³):** Computes absolute delta and percentage change, applying an application-defined change tolerance band of $\pm 5.0\%$ (`APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT = 5.0`). This threshold is an operational descriptive parameter rather than a scientifically proven boundary filtering out meteorological background noise.
 - **Evidence Quality Grading:** Graded as `high`, `moderate`, `low`, or `insufficient` based on sample size and methodology.
 - **Atmospheric Confounders & Mandatory Non-Causality Disclosure:** Every assessment documents standard confounding factors (nocturnal thermal inversions, seasonal boundary-layer compression, transboundary smoke plumes, traffic diversions, relative humidity hygroscopic growth) and includes an explicit non-causality disclaimer.
 
@@ -808,8 +808,50 @@ Generates tailored, deterministic guidance:
   - `environmental_observations`
   - `intervention_outcome_assessments`
   - 10 query optimization indexes (`idx_interventions_campaign`, `idx_interventions_community`, `idx_interventions_status`, `idx_interventions_category`, `idx_observations_intervention`, `idx_observations_community`, `idx_observations_period`, `idx_observations_pollutant`, `idx_assessments_intervention`, `idx_assessments_community`).
-- Seeds verified benchmark interventions:
-  - Anand Vihar Winter Night Vigilance & Anti-Burning Patrols (`comm-anand-vihar`)
-  - Central Delhi School Gate Zero-Idling Zone (`comm-delhi-central`)
+- Seeds illustrative demonstration benchmark interventions:
+  - `[DEMO BENCHMARK] Winter Night Vigilance & Anti-Open-Burning Patrols` (`comm-anand-vihar`)
+  - `[DEMO BENCHMARK] Campus Gate Clean Air Zone & Zero-Idling Enforcement` (`comm-delhi-central`)
+
+---
+
+## 17. Level 9.0.1 — Scientific Integrity, Data Provenance & Evidence Security
+
+Level 9.0.1 executes a rigorous scientific integrity and data provenance audit on the intervention evaluation engine, database schema, and API routes:
+
+1. **Re-classification of ±5% Buffer to `application_defined_change_tolerance`:**
+   - Formalized `APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT = 5.0` with mandatory `TOLERANCE_INTERPRETATION_DISCLOSURE`.
+   - Removed ungrounded claims that a static 5% threshold filters out natural meteorological background noise. In urban airsheds (such as Delhi NCR winter), natural meteorology often induces 20% to 50% variance.
+   - Clarified that the ±5% buffer is a descriptive operational heuristic. Original measured values and percentage deltas are preserved.
+
+2. **Sensor Methodology & Single-Cohort Homogeneity:**
+   - Enforced single-cohort technology homogeneity in `OutcomeEvaluationEngine.verifyComparability`. Prohibits combining regulatory CAAQMS monitors with low-cost optical sensors in the same cohort mean.
+   - Enforces methodology matching between baseline and follow-up cohorts.
+
+3. **Averaging Period Incompatibility:**
+   - Prohibits comparing telemetry with diverging averaging intervals (e.g. 1-hour average vs 24-hour average).
+   - Prohibits combining mixed averaging periods within a single cohort. Returns `isComparable: false` with explicit mismatch explanations.
+
+4. **Telemetry Validity & Duplicate Defense:**
+   - Checks that all telemetry values are finite, non-negative numbers.
+   - INSTITUTES duplicate telemetry defense: detects multiple observations sharing the identical timestamp, provider, and location within a cohort, flagging them to prevent duplicate weight distortion.
+
+5. **Sample Sufficiency & Non-Parametric Disclosures:**
+   - Explicitly classifies unequal sample cohorts as `"Unpaired Independent Cohort Mean Comparison (baseline: N=..., follow-up: N=...)"`.
+   - Restricts evidence quality to `low` when baseline or follow-up count $< 2$.
+   - Includes `statisticalInterpretation` disclosing that comparisons are descriptive cohort contrasts and observational telemetry does not satisfy parametric independence assumptions; no causal confidence intervals or statistical significance are claimed.
+
+6. **OpenWeather Ordinal Index Invariant Protection:**
+   - Verified all 25 transitions (1..5 $\to$ 1..5) with `percentageChange === null`.
+   - Enforces categorical directional classification without converting ordinal tiers into continuous numbers or CPCB/EPA AQI points.
+
+7. **Seeded Benchmark Data Provenance:**
+   - Marked seeded benchmark records explicitly as demo records (`is_demo = 1`, `[DEMO BENCHMARK]` title prefix, `[ILLUSTRATIVE DEMO BENCHMARK]` description prefix, and `[DEMO BENCHMARK]` source attribution).
+   - Prevents demo data from appearing as verified regulatory interventions.
+
+8. **API Security & RBAC Integrity:**
+   - Prohibits client forging of `independently_verified` status with 400 `FORGED_VERIFICATION_STATUS`.
+   - Enforces campaign-community integrity during intervention creation with 400 `RESOURCE_ID_MISMATCH`.
+   - Enforces path-body intervention ID matching with 400 `RESOURCE_ID_MISMATCH`.
+   - Migration 5 (`005_evidence_integrity_and_demo_tagging`) upgrades existing schemas idempotently.
 
 

@@ -8,7 +8,11 @@ import {
   EvaluationStatus,
   DirectionalChange,
   EvidenceQuality,
+  APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT,
+  TOLERANCE_INTERPRETATION_DISCLOSURE,
 } from "@/types/community-intervention";
+
+export { APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT, TOLERANCE_INTERPRETATION_DISCLOSURE };
 
 export const CAUSALITY_DISCLAIMER =
   "CRITICAL NON-CAUSALITY NOTICE: Observed environmental changes cannot independently establish that the community intervention caused those changes. Ambient air quality in urban airsheds is dominated by regional meteorological conditions, atmospheric boundary-layer dynamics, and transboundary emission transport. BreatheWiseAI evaluates observed temporal correlations and evidence quality only; it does not claim intervention causality.";
@@ -64,7 +68,15 @@ export class OutcomeEvaluationEngine {
       };
     }
 
-    // 1. Check Period Types
+    // 1. Telemetry Validity Check (Negative or Non-Finite Values)
+    const invalidTelemetry = [...baseline, ...followUp].filter(
+      (obs) => !Number.isFinite(obs.originalValue) || obs.originalValue < 0 || isNaN(obs.originalValue)
+    );
+    if (invalidTelemetry.length > 0) {
+      reasons.push("Invalid telemetry data: Observation contains non-finite or negative concentration values.");
+    }
+
+    // 2. Check Period Types
     const invalidBaseline = baseline.filter((b) => b.periodType !== "baseline");
     if (invalidBaseline.length > 0) {
       reasons.push("Baseline cohort contains observations not flagged with 'baseline' period type.");
@@ -77,7 +89,7 @@ export class OutcomeEvaluationEngine {
       reasons.push("Follow-up cohort contains observations not flagged with 'follow_up', 'during_intervention', or 'post_intervention' period type.");
     }
 
-    // 2. Indicator / Pollutant Check
+    // 3. Indicator / Pollutant Check
     const basePollutants = new Set(baseline.map((b) => b.pollutant.toLowerCase()));
     const followPollutants = new Set(followUp.map((f) => f.pollutant.toLowerCase()));
 
@@ -91,7 +103,7 @@ export class OutcomeEvaluationEngine {
       reasons.push(`Pollutant mismatch: Baseline evaluates '${basePollutant}' while follow-up evaluates '${followPollutant}'.`);
     }
 
-    // 3. Measurement Scale Check
+    // 4. Measurement Scale Check
     const baseScales = new Set(baseline.map((b) => b.originalScale));
     const followScales = new Set(followUp.map((f) => f.originalScale));
     const baseScale = Array.from(baseScales)[0];
@@ -101,7 +113,7 @@ export class OutcomeEvaluationEngine {
       reasons.push(`Scale mismatch: Baseline uses '${baseScale}' while follow-up uses '${followScale}'. Scales cannot be converted or compared as interchangeable.`);
     }
 
-    // 4. Units Check
+    // 5. Units Check
     const baseUnits = new Set(baseline.map((b) => b.originalUnit.toLowerCase()));
     const followUnits = new Set(followUp.map((f) => f.originalUnit.toLowerCase()));
     const baseUnit = Array.from(baseUnits)[0];
@@ -111,17 +123,51 @@ export class OutcomeEvaluationEngine {
       reasons.push(`Unit mismatch: Baseline measured in '${baseUnit}' while follow-up measured in '${followUnit}'.`);
     }
 
-    // 5. Methodology Check
+    // 6. Methodology & Technology Check (Homogeneity & Compatibility)
     const baseMethodologies = new Set(baseline.map((b) => b.methodology));
     const followMethodologies = new Set(followUp.map((f) => f.methodology));
+
+    if (baseMethodologies.size > 1 || followMethodologies.size > 1) {
+      reasons.push("Methodology mismatch: Cohort contains mixed measurement technologies. Regulatory reference monitors cannot be combined into a single cohort mean with indicative sensors or models.");
+    }
+
     const baseMethod = Array.from(baseMethodologies)[0];
     const followMethod = Array.from(followMethodologies)[0];
 
-    if (baseMethod !== followMethod) {
+    if (baseMethod && followMethod && baseMethod !== followMethod) {
       reasons.push(`Methodology mismatch: Baseline evaluated via '${baseMethod}' while follow-up evaluated via '${followMethod}'. Regulatory monitors cannot be compared directly with indicative sensors or numerical models.`);
     }
 
-    // 6. Geographic Consistency Check
+    // 7. Averaging Period Check (1-hour vs 24-hour, mixed intervals)
+    const baseIntervals = new Set(baseline.map((b) => b.averagingInterval || "unspecified"));
+    const followIntervals = new Set(followUp.map((f) => f.averagingInterval || "unspecified"));
+
+    if (baseIntervals.size > 1 || followIntervals.size > 1) {
+      reasons.push("Averaging period mismatch: Cohort contains mixed averaging intervals. Telemetry with diverging averaging intervals cannot be aggregated.");
+    }
+
+    const baseInterval = Array.from(baseIntervals)[0];
+    const followInterval = Array.from(followIntervals)[0];
+    if (baseInterval && followInterval && baseInterval !== followInterval) {
+      reasons.push(`Averaging period mismatch: Baseline evaluates '${baseInterval}' averaging while follow-up evaluates '${followInterval}'. Different averaging intervals are mathematically non-comparable.`);
+    }
+
+    // 8. Duplicate Observation Defense (Same timestamp, provider, location)
+    const checkCohortDuplicates = (cohort: EnvironmentalObservation[], cohortName: string) => {
+      const seen = new Set<string>();
+      for (const obs of cohort) {
+        const key = `${obs.observationTimestamp}|${obs.providerName.toLowerCase().trim()}|${obs.geographicReference.toLowerCase().trim()}`;
+        if (seen.has(key)) {
+          reasons.push(`Duplicate telemetry detected in ${cohortName} cohort: Multiple records share identical timestamp '${obs.observationTimestamp}', provider, and location.`);
+          break;
+        }
+        seen.add(key);
+      }
+    };
+    checkCohortDuplicates(baseline, "baseline");
+    checkCohortDuplicates(followUp, "follow-up");
+
+    // 9. Geographic Consistency Check
     const baseGeos = new Set(baseline.map((b) => b.geographicReference.toLowerCase().trim()));
     const followGeos = new Set(followUp.map((f) => f.geographicReference.toLowerCase().trim()));
     const hasMatchingGeo = Array.from(baseGeos).some((bg) => followGeos.has(bg));
@@ -129,7 +175,7 @@ export class OutcomeEvaluationEngine {
       reasons.push("Geographic reference mismatch: Baseline and follow-up observations were recorded at disparate monitoring locations.");
     }
 
-    // 7. Chronological Temporal Precedence Check
+    // 10. Chronological Temporal Precedence Check
     const latestBaselineTimestamp = Math.max(...baseline.map((b) => new Date(b.observationTimestamp).getTime()));
     const earliestFollowUpTimestamp = Math.min(...followUp.map((f) => new Date(f.observationTimestamp).getTime()));
 
@@ -159,6 +205,7 @@ export class OutcomeEvaluationEngine {
   }): InterventionOutcomeAssessment {
     const interventionId = params.interventionId || params.intervention?.id || "unknown";
     const communityId = params.communityId || params.intervention?.communityId || "unknown";
+    const isDemo = params.intervention?.isDemo || false;
     const { baselineObservations: baseRaw, followUpObservations: followRaw, evaluatedBy, comparisonMethodology } = params;
 
     // Filter out superseded original records if corrections exist
@@ -195,6 +242,10 @@ export class OutcomeEvaluationEngine {
         missingDataExplanation: missingReason,
         confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
         causalityDisclaimer: CAUSALITY_DISCLAIMER,
+        changeInterpretationMethodology: "application_defined_change_tolerance",
+        changeTolerancePercentage: APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT,
+        statisticalInterpretation: "Insufficient observation data for descriptive or statistical comparison.",
+        isDemo,
         evaluatedBy,
         createdAt: new Date().toISOString(),
       };
@@ -224,6 +275,10 @@ export class OutcomeEvaluationEngine {
         missingDataExplanation: `Observations cannot be mathematically evaluated: ${comparability.reasons.join(" ")}`,
         confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
         causalityDisclaimer: CAUSALITY_DISCLAIMER,
+        changeInterpretationMethodology: "application_defined_change_tolerance",
+        changeTolerancePercentage: APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT,
+        statisticalInterpretation: "Incompatible telemetry cohorts preclude mathematical or descriptive comparison.",
+        isDemo,
         evaluatedBy,
         createdAt: new Date().toISOString(),
       };
@@ -269,11 +324,13 @@ export class OutcomeEvaluationEngine {
 
       // Evaluation criteria for ambient air pollutants:
       // Lower values represent cleaner air / improvement.
-      // Margin threshold: 5.0% change required to distinguish signal from routine meteorological noise
-      if (pctChange !== null && pctChange <= -5.0) {
+      // Margin threshold: APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT (±5.0%).
+      // This is an application-defined operational tolerance heuristic for descriptive reporting,
+      // NOT a scientifically proven boundary filtering out meteorological background noise.
+      if (pctChange !== null && pctChange <= -APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT) {
         evaluationStatus = "observed_improvement";
         directionalChange = "improved";
-      } else if (pctChange !== null && pctChange >= 5.0) {
+      } else if (pctChange !== null && pctChange >= APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT) {
         evaluationStatus = "observed_worsening";
         directionalChange = "worsened";
       } else {
@@ -289,12 +346,15 @@ export class OutcomeEvaluationEngine {
       };
     }
 
-    // 4. Evidence Quality Grading
+    // 4. Evidence Quality Grading & Sample Sufficiency
     let evidenceQuality: EvidenceQuality = "low";
     const sampleSize = baseline.length + followUp.length;
     const isReferenceStation = baseSummary.methodology === "regulatory_reference_station";
 
-    if (isReferenceStation && sampleSize >= 4) {
+    if (baseline.length < 2 || followUp.length < 2) {
+      // Insufficient sample depth per period limits evidence grade to low
+      evidenceQuality = "low";
+    } else if (isReferenceStation && sampleSize >= 4) {
       evidenceQuality = "high";
     } else if (sampleSize >= 4 || isReferenceStation) {
       evidenceQuality = "moderate";
@@ -302,15 +362,19 @@ export class OutcomeEvaluationEngine {
       evidenceQuality = "low";
     }
 
+    const defaultComparisonMethodology = isOrdinal
+      ? "Categorical Ordinal Directional Comparison (OpenWeather 1–5 Index)"
+      : baseline.length !== followUp.length
+      ? `Unpaired Independent Cohort Mean Comparison (baseline: N=${baseline.length}, follow-up: N=${followUp.length})`
+      : `Paired Cohort Mean Delta Evaluation (${baseSummary.pollutant.toUpperCase()} in ${baseSummary.unit}, N=${baseline.length})`;
+
     return {
       id: `eval-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       interventionId,
       communityId,
       baselineObservationIds: baseline.map((b) => b.id),
       followUpObservationIds: followUp.map((f) => f.id),
-      comparisonMethodology: comparisonMethodology || (isOrdinal
-        ? "Categorical Ordinal Directional Comparison (OpenWeather 1–5 Index)"
-        : `Paired Cohort Mean Delta Evaluation (${baseSummary.pollutant.toUpperCase()} in ${baseSummary.unit})`),
+      comparisonMethodology: comparisonMethodology || defaultComparisonMethodology,
       isComparable: true,
       comparabilityReasons: comparability.reasons,
       evaluationStatus,
@@ -322,6 +386,11 @@ export class OutcomeEvaluationEngine {
       missingDataExplanation: null,
       confoundingFactors: STANDARD_CONFOUNDING_FACTORS,
       causalityDisclaimer: CAUSALITY_DISCLAIMER,
+      changeInterpretationMethodology: "application_defined_change_tolerance",
+      changeTolerancePercentage: APPLICATION_DEFINED_CHANGE_TOLERANCE_PERCENT,
+      statisticalInterpretation:
+        "Descriptive cohort comparison only. Observational air quality telemetry does not satisfy parametric independence assumptions; no causal confidence intervals or statistical significance are claimed.",
+      isDemo,
       evaluatedBy,
       createdAt: new Date().toISOString(),
     };

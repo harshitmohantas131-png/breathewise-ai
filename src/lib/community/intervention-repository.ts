@@ -62,6 +62,7 @@ export class InterventionRepository {
     actualEndDate?: string | null;
     status?: InterventionStatus;
     expectedOutcomeIndicators?: string[];
+    isDemo?: boolean;
     createdBy: string;
   }): CommunityIntervention {
     ensureDatabaseMigrated();
@@ -75,8 +76,8 @@ export class InterventionRepository {
           id, campaign_id, community_id, title, description, category,
           environmental_objective, geographic_scope, planned_start_date, planned_end_date,
           actual_start_date, actual_end_date, status, expected_outcome_indicators,
-          created_by, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          is_demo, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id,
         params.campaignId,
@@ -92,6 +93,7 @@ export class InterventionRepository {
         params.actualEndDate || null,
         params.status || "planned",
         JSON.stringify(params.expectedOutcomeIndicators || []),
+        params.isDemo ? 1 : 0,
         params.createdBy,
         nowIso,
         nowIso
@@ -299,6 +301,7 @@ export class InterventionRepository {
       actualEndDate: row.actual_end_date ? String(row.actual_end_date) : null,
       status: row.status as InterventionStatus,
       expectedOutcomeIndicators: indicators,
+      isDemo: row.is_demo !== undefined ? Boolean(row.is_demo) : false,
       createdBy: String(row.created_by),
       createdAt: String(row.created_at),
       updatedAt: String(row.updated_at),
