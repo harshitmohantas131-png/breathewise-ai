@@ -894,5 +894,128 @@ Level 9.0.2 delivers final outcome evaluation integrity verification and targete
 - **ESLint:** Zero warnings or errors.
 - **Next.js Production Build:** 100% clean compilation and static page generation.
 
+---
+
+## 19. Level 10.0 — Predictive Air Quality & Risk Intelligence Subsystem
+
+Level 10.0 establishes a production-oriented, scientifically honest, and transparent Predictive Air Quality & Risk Intelligence subsystem that extends BreatheWiseAI. It analyzes available historical and recent air-quality observations, identifies pollutant trends, estimates potential near-term changes where sufficient evidence exists, evaluates uncertainty, and generates evidence-backed preparedness recommendations.
+
+### 19.1 Subsystem Overview & Architectural Principles
+The subsystem operates under strict scientific integrity, data provenance, and transparency guardrails:
+1. **Explicit Observational Eligibility:** Projections and trend classifications require a minimum of 3 valid, chronological observations spanning at least 2 hours. Telemetry older than 24 hours is rejected as stale (`insufficient_data`).
+2. **Cohort Homogeneity & Single-Location Consistency:** Evaluates observations from a single geographic monitoring location, requiring uniform technology and calibration states. Mixing disparate measurement standards or instruments within a forecasting cohort is strictly prohibited.
+3. **Deterministic Physical Forecasting:** Near-term projections (6h, 12h, 24h) use a recency-weighted linear slope model with progressive physical damping factors (85% at 6h, 70% at 12h, 50% at 24h) and a strict non-negative concentration floor ($x \ge 0$).
+4. **Transparent Uncertainty & Non-Probabilistic Classification:** Rejects uncalibrated pseudo-precision (e.g. false "95% confidence intervals" or manufactured p-values on sparse telemetry). Confidence is classified categorically (`high`, `moderate`, `low`, `insufficient_evidence`) based on sample density, time span, volatility, and sensor provenance.
+5. **Contextual Weather Integration Without Silent Confidence Upgrades:** Evaluates atmospheric dispersion conditions (wind, temperature, humidity, precipitation) as interpretive context without silently promoting statistical confidence.
+6. **Non-Emergency Precautionary Disclosures:** All risk evaluations and recommendations feature mandatory statutory disclaimers clarifying that guidance is application-defined preparedness advice and does not supersede official government emergency alerts or regulatory health directives.
+
+```
+       ┌────────────────────────────────────────────────────────┐
+       │             Recent & Historical Observations           │
+       │         (CAAQMS / Optical / Numerical Estimates)       │
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │         Cohort Homogeneity & Eligibility Verification  │
+       │    (Single location, matching tech, span >= 2h, N >= 3)│
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │        Trend Analysis Engine (Recency-Weighted Slope)  │
+       │    (Increasing / Decreasing / Stable / Volatile / Low) │
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+               ┌───────────────────┴───────────────────┐
+               ▼                                       ▼
+┌─────────────────────────────┐         ┌─────────────────────────────┐
+│  Weather Influence Analyzer │         │ Predictive Forecast Engine  │
+│ • Stagnation / Inversion    │         │ • Damped Recency Extrapol.  │
+│ • Dispersion Potential      │         │ • Zero Floor Enforcement    │
+│ • Non-Causal Context        │         │ • Multi-Horizon (6/12/24h)  │
+└──────────────┬──────────────┘         └──────────────┬──────────────┘
+               │                                       │
+               └───────────────────┬───────────────────┘
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │  Predictive Risk Engine & Uncertainty Classification   │
+       │   (Risk: Low / Mod / High / Critical / Indeterminate)  │
+       │   (Deterioration: Unlikely / Possible / Likely / Immin)│
+       └───────────────────────────┬────────────────────────────┘
+                                   │
+                                   ▼
+       ┌────────────────────────────────────────────────────────┐
+       │          Predictive Recommendations Engine             │
+       │ • Routine Adjustment       • Indoor Air Safeguards     │
+       │ • Community Vigilance      • Sensitive Group Precaution│
+       └────────────────────────────────────────────────────────┘
+```
+
+### 19.2 Trend Analysis Engine (`TrendAnalysisEngine`)
+- **Linear Regression with Recency Decay:** Calculates regression slope where observations closer to the current timestamp receive exponential weighting ($w_i = e^{-\lambda (t_{latest} - t_i)}$).
+- **Stability Band:** Concentration shifts within $\pm 5.0\%$ of the latest observed value are categorized as `stable` (application-defined change tolerance).
+- **Volatility Threshold:** If the coefficient of variation ($CV = \sigma / \mu$) exceeds 35% with directional reversals, the trend is classified as `volatile` with widened uncertainty intervals.
+- **Negative & Non-Finite Filtering:** Discards invalid telemetry before regression modeling.
+
+### 19.3 Predictive Intelligence Engine (`PredictiveIntelligenceEngine`)
+- **Multi-Horizon Projections:** Generates forecasts for standard horizons: `6h` (6 hours), `12h` (12 hours), and `24h` (24 hours).
+- **Damping Factors:** Extrapolating linear trends indefinitely violates atmospheric physics. Damping factors regress the projected rate of change toward baseline:
+  - 6-hour horizon: $\Delta_{6h} = \text{slope} \times 6 \times 0.85$
+  - 12-hour horizon: $\Delta_{12h} = \text{slope} \times 12 \times 0.70$
+  - 24-hour horizon: $\Delta_{24h} = \text{slope} \times 24 \times 0.50$
+- **Physical Floor:** $\text{predictedValue} = \max(0, \text{latestValue} + \Delta_{\text{horizon}})$.
+- **Temporal Gaps:** Detects gaps between consecutive observations exceeding 6 hours, downgrading confidence or flagging data insufficiency.
+
+### 19.4 Weather Influence Analyzer (`WeatherInfluenceAnalyzer`)
+- **Dispersion & Accumulation Synthesis:**
+  - Low wind speed ($< 2.0\text{ m/s}$) + low temperature ($< 15^\circ\text{C}$) $\to$ High risk of winter thermal inversion and localized particulate trapping (`high` accumulation potential).
+  - High wind speed ($> 5.0\text{ m/s}$) $\to$ Active ventilation and dispersion (`high` dispersion potential).
+  - Precipitation $\to$ Wet scavenging and particulate washout.
+- **Strict Non-Causality Rule:** Evaluates weather purely as contextual background; explicitly states that meteorological correlation does not prove causation, and prohibits upgrading forecast confidence based solely on weather data.
+
+### 19.5 Predictive Risk Engine (`PredictiveRiskEngine`)
+- **Absolute Exposure Tiering:** Evaluates current and predicted concentrations against EPA/CPCB health benchmarks (`low`, `moderate`, `high`, `critical`, `indeterminate`).
+- **Potential Deterioration Risk:** Synthesizes baseline exposure with projected trends:
+  - High current baseline + increasing trend $\to$ `imminent` deterioration risk.
+  - Moderate baseline + increasing trend $\to$ `likely` deterioration risk.
+  - Volatile conditions with high variance $\to$ `possible` deterioration risk.
+  - Stable or improving conditions $\to$ `unlikely` deterioration risk.
+- **Statutory Precedence Disclosure:** Mandatory advisory notice that predictions are advisory planning indicators and official government emergency notifications take absolute precedence.
+
+### 19.6 Actionable Recommendations (`PredictiveRecommendationsEngine`)
+Generates 4 distinct, deterministic guidance categories:
+1. `routine_adjustment`: Commute rescheduling, outdoor sports avoidance, and transit timing.
+2. `indoor_air_safeguard`: Purifier operation scheduling, pre-filtration checks, and ventilation window management.
+3. `community_vigilance`: Anti-open-burning monitoring, school gate no-idling enforcement, and construction dust checks.
+4. `sensitive_group_precaution`: Pediatric, elderly, and respiratory precautions with HEPA sanctuary recommendations.
+
+### 19.7 Persistence Architecture & Database Migration 7
+- **Migration 7 (`007_predictive_air_quality_intelligence`):**
+  - Table `predictive_forecasts`: Stores generated forecasts, input snapshots, damping factors, projected ranges, and confidence ratings.
+  - Table `predictive_risk_assessments`: Stores paired risk evaluations, potential deterioration risks, weather snapshots, and recommendation lists.
+  - 5 query optimization indexes: `idx_forecasts_location`, `idx_forecasts_horizon`, `idx_forecasts_created`, `idx_risk_assessments_location`, `idx_risk_assessments_level`.
+  - Dedicated seed intervention `intv-predictive-monitoring`: Provides 24 hours of sequential hourly PM2.5 telemetry for Anand Vihar without contaminating Level 9 intervention outcome timelines.
+
+### 19.8 API Endpoints & Route Contracts
+All 5 endpoints enforce Node.js runtime (`export const runtime = "nodejs"`), dynamic rendering (`export const dynamic = "force-dynamic"`), token-bucket rate limiting (30 req/min), 32KB payload validation, and CSRF origin verification on POST:
+1. `POST /api/predictive/forecasts`: Generates and persists deterministic forecasts and risk assessments.
+2. `GET /api/predictive/forecasts`: Queries recent forecasts by location and horizon.
+3. `GET /api/predictive/history`: Queries historical forecast and risk evaluations with immutable snapshots.
+4. `GET /api/predictive/trends`: Evaluates trend analysis and returns observation time-series.
+5. `GET /api/predictive/risk-assessments`: Queries active risk assessments by location and risk level.
+6. `GET /api/predictive/recommendations`: Generates real-time preparedness recommendations based on current and projected conditions.
+
+### 19.9 Predictive Intelligence Dashboard (`/predictive-intelligence`)
+Interactive Next.js App Router client dashboard at `src/app/predictive-intelligence/page.tsx` featuring:
+- Location and time-horizon selectors (6h, 12h, 24h).
+- Recharts ComposedChart visually distinguishing historical observations (solid emerald line and points) from projected values (dashed amber/rose line and distinct marker).
+- Multi-horizon forecast summary cards with damping factor and uncertainty disclosure.
+- Contextual weather influence card detailing dispersion potential and thermal inversion risk.
+- Risk intelligence badge matrix displaying current severity and potential deterioration risk.
+- 4-category actionable preparedness recommendations grid with priority badges.
+- Historical prediction audit log table verifying reproducible data provenance.
+
+
 
 

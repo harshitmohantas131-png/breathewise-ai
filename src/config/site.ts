@@ -64,6 +64,12 @@ export const siteConfig = {
       description: "Evidence-driven evaluation of community clean-air interventions and outcomes.",
     },
     {
+      title: "Predictive Intelligence",
+      href: "/predictive-intelligence",
+      iconName: "TrendingUp",
+      description: "Near-term predictive air quality trends, risk assessments, and preparedness recommendations.",
+    },
+    {
       title: "Settings",
       href: "/settings",
       iconName: "Settings",

@@ -242,9 +242,32 @@ BreatheWiseAI maintains exactly **26 API routes**. Every route explicitly declar
 
 ---
 
-## 10. Deployment Storage Guarantees
+## 10. Level 10.0 Predictive Air Quality & Risk Intelligence Security & RBAC
 
-### 9.1 Single-Node Persistent Deployments (Fully Supported)
+Level 10.0 establishes 5 new API routes under `/api/predictive/*`. All endpoints execute exclusively under the Node.js runtime (`export const runtime = "nodejs"`), enforce dynamic rendering (`export const dynamic = "force-dynamic"`), enforce 32 KB request payload limits, and apply token-bucket rate limiting (30 requests/minute per client IP).
+
+### 10.1 Predictive Endpoints Authorization Matrix
+
+| Endpoint | Method | Public / Private | Required Role | Security Guards & Constraints |
+| :--- | :---: | :---: | :---: | :--- |
+| `POST /api/predictive/forecasts` | POST | Private | Authenticated User | Requires valid authentication session (`breathewise_session` cookie or `Authorization: Bearer`). Validates CSRF origin/referer on cookie-authenticated requests. Enforces 32KB body limit. Rejects invalid schemas with 400. Stores deterministic forecast snapshots. |
+| `GET /api/predictive/forecasts` | GET | Dual | Public/Authenticated | Queries persisted forecasts by `locationId` and `horizon`. Unauthenticated access is allowed for public community transparency, while rate limiting prevents scraping abuse. |
+| `GET /api/predictive/history` | GET | Dual | Public/Authenticated | Queries historical forecast runs and risk assessments. Returns immutable snapshots ensuring complete reproducible provenance. |
+| `GET /api/predictive/trends` | GET | Dual | Public/Authenticated | Evaluates real-time observations and computes statistical slope, volatility CV, and trend classification without persisting state. |
+| `GET /api/predictive/risk-assessments` | GET | Dual | Public/Authenticated | Queries active risk assessments by `locationId` and `level`. Discloses non-emergency precautionary notices. |
+| `GET /api/predictive/recommendations` | GET | Dual | Public/Authenticated | Generates deterministic preparedness guidance across 4 categories (`routine_adjustment`, `indoor_air_safeguard`, `community_vigilance`, `sensitive_group_precaution`). |
+
+### 10.2 Defense-in-Depth & Provenance Immutability
+1. **CSRF & Origin Verification:** `POST /api/predictive/forecasts` strictly validates incoming `Origin` or `Referer` against the server's trusted host configuration.
+2. **Payload Size Guard:** All incoming POST payloads are strictly restricted to 32 KB, rejecting oversized attacks with `413 PAYLOAD_TOO_LARGE`.
+3. **Historical Snapshot Immutability:** Generated forecasts and risk assessments store complete snapshots of the input telemetry and model parameters at evaluation time. Stored records are append-only; update and delete operations are prohibited to ensure tamper-evident scientific provenance.
+4. **Statutory Advisory Disclaimer:** All predictive outputs carry mandatory disclosures that near-term estimates and risk levels represent statistical projections based on available telemetry and do NOT replace official statutory government alerts (such as CAQM GRAP directives).
+
+---
+
+## 11. Deployment Storage Guarantees
+
+### 11.1 Single-Node Persistent Deployments (Fully Supported)
 - **Target Environments:** Dedicated Linux/Windows virtual machines (Google Compute Engine, AWS EC2), persistent Docker containers, or container platforms with persistent network storage (Google Cloud Run with mounted persistent volume / persistent disk).
 - **Persistence Guarantee:** Relational records survive process restarts, container redeployments, and host reboots. SQLite WAL mode ensures full ACID transaction compliance.
 

@@ -960,6 +960,137 @@ const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 7,
+    name: "007_predictive_air_quality_intelligence",
+    up: () => {
+      const db = getDb();
+
+      // 1. Predictive Forecasts Table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS predictive_forecasts (
+          id TEXT PRIMARY KEY,
+          location_id TEXT NOT NULL,
+          geographic_reference TEXT NOT NULL,
+          pollutant TEXT NOT NULL,
+          unit TEXT NOT NULL,
+          prediction_horizon TEXT NOT NULL CHECK (prediction_horizon IN ('6h', '12h', '24h')),
+          horizon_hours INTEGER NOT NULL,
+          generation_timestamp TEXT NOT NULL,
+          target_timestamp TEXT NOT NULL,
+          input_observation_ids TEXT NOT NULL, -- JSON array
+          input_snapshot TEXT NOT NULL, -- JSON object
+          methodology TEXT NOT NULL,
+          methodology_version TEXT NOT NULL,
+          is_eligible INTEGER NOT NULL DEFAULT 1,
+          predicted_value REAL,
+          baseline_value REAL,
+          predicted_change_percent REAL,
+          trend_classification TEXT NOT NULL CHECK (trend_classification IN ('increasing', 'decreasing', 'stable', 'volatile', 'insufficient_data')),
+          confidence_classification TEXT NOT NULL CHECK (confidence_classification IN ('high', 'moderate', 'low', 'insufficient_evidence')),
+          confidence_justification TEXT NOT NULL,
+          weather_influence TEXT, -- JSON object or NULL
+          weather_association_note TEXT,
+          limitations TEXT NOT NULL, -- JSON array
+          warnings TEXT NOT NULL, -- JSON array
+          is_demo INTEGER NOT NULL DEFAULT 0,
+          created_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL
+        );
+      `);
+
+      // 2. Predictive Risk Assessments Table
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS predictive_risk_assessments (
+          id TEXT PRIMARY KEY,
+          forecast_id TEXT REFERENCES predictive_forecasts(id) ON DELETE SET NULL,
+          location_id TEXT NOT NULL,
+          geographic_reference TEXT NOT NULL,
+          assessment_timestamp TEXT NOT NULL,
+          target_horizon TEXT NOT NULL CHECK (target_horizon IN ('6h', '12h', '24h')),
+          target_timestamp TEXT NOT NULL,
+          risk_classification TEXT NOT NULL CHECK (risk_classification IN ('low', 'moderate', 'high', 'critical', 'indeterminate')),
+          current_observed_condition TEXT NOT NULL,
+          historical_trend_summary TEXT NOT NULL,
+          projected_condition_summary TEXT NOT NULL,
+          potential_deterioration_risk TEXT NOT NULL CHECK (potential_deterioration_risk IN ('unlikely', 'possible', 'likely', 'imminent', 'indeterminate')),
+          confidence_classification TEXT NOT NULL CHECK (confidence_classification IN ('high', 'moderate', 'low', 'insufficient_evidence')),
+          methodology TEXT NOT NULL,
+          explanation TEXT NOT NULL,
+          limitations TEXT NOT NULL, -- JSON array
+          is_demo INTEGER NOT NULL DEFAULT 0,
+          assessed_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL
+        );
+      `);
+
+      // 3. Query Optimization Indexes
+      db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_forecasts_location_horizon ON predictive_forecasts(location_id, prediction_horizon);
+        CREATE INDEX IF NOT EXISTS idx_forecasts_target ON predictive_forecasts(target_timestamp);
+        CREATE INDEX IF NOT EXISTS idx_forecasts_created ON predictive_forecasts(created_at);
+        CREATE INDEX IF NOT EXISTS idx_risk_location ON predictive_risk_assessments(location_id, target_horizon);
+        CREATE INDEX IF NOT EXISTS idx_risk_created ON predictive_risk_assessments(created_at);
+      `);
+
+      // 4. Seed Dedicated Predictive Monitoring Intervention & Historical Observations
+      const nowMs = Date.now();
+      const nowIsoStr = new Date(nowMs).toISOString();
+
+      const insertIntervention = db.prepare(`
+        INSERT OR IGNORE INTO community_interventions (
+          id, campaign_id, community_id, title, description, category,
+          environmental_objective, geographic_scope, planned_start_date, planned_end_date,
+          actual_start_date, actual_end_date, status, expected_outcome_indicators,
+          is_demo, created_by, created_at, updated_at
+        ) VALUES (
+          'intv-predictive-monitoring', 'camp-delhi-anti-burning-2026', 'comm-anand-vihar',
+          '[DEMO BENCHMARK] Continuous Ambient Air Quality Predictive Monitoring',
+          '[ILLUSTRATIVE DEMO BENCHMARK] Dedicated continuous telemetry stream for predictive trend analysis and near-term forecasting.',
+          'pollution_awareness_activities', 'Near-term trend forecasting and risk detection.',
+          'Anand Vihar Sector 4 (28.6500° N, 77.3150° E)', '2026-11-01', '2026-12-31',
+          '2026-11-01', NULL, 'active', '["pm25_concentration"]',
+          1, 'user-rwa-owner', ?, ?
+        )
+      `);
+      insertIntervention.run(nowIsoStr, nowIsoStr);
+
+      const insertObs = db.prepare(`
+        INSERT OR IGNORE INTO environmental_observations (
+          id, intervention_id, community_id, period_type, observation_timestamp,
+          geographic_reference, provider_name, provider_measurement_id, pollutant,
+          original_value, original_unit, original_scale, methodology, calibration_state, averaging_interval,
+          data_freshness, source_attribution, verification_status, recorded_by,
+          is_correction, original_record_id, correction_reason, created_at, updated_at
+        ) VALUES (
+          ?, 'intv-predictive-monitoring', 'comm-anand-vihar', 'during_intervention', ?,
+          ?, 'DPCC_CAAQMS_AnandVihar', 'dpcc-hist', 'PM2.5',
+          ?, 'µg/m³', 'raw_concentration', 'regulatory_reference_station', 'regulatory_certified', '1_hour',
+          'historical', '[DEMO BENCHMARK] CPCB/DPCC Historical Telemetry Archive', 'official_feed', 'user-rwa-owner',
+          0, NULL, NULL, ?, ?
+        )
+      `);
+
+      // 24 hours of hourly observations for Anand Vihar showing an increasing evening trend
+      const anandViharProfile = [
+        110, 115, 120, 122, 125, 128, 130, 132,
+        135, 138, 140, 142, 145, 150, 155, 162,
+        170, 178, 185, 192, 198, 205, 212, 220
+      ];
+
+      for (let i = 0; i < anandViharProfile.length; i++) {
+        const obsTime = new Date(nowMs - (24 - i) * 3600 * 1000).toISOString();
+        insertObs.run(
+          `obs-hist-av-${i + 1}`,
+          obsTime,
+          "Anand Vihar Reference Point (Modelled Coordinate)",
+          anandViharProfile[i],
+          obsTime,
+          obsTime
+        );
+      }
+    },
+  },
 ];
 
 /**

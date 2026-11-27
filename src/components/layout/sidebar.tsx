@@ -11,6 +11,7 @@ import {
   Users,
   Megaphone,
   Activity,
+  TrendingUp,
   Settings,
   LucideIcon,
 } from "lucide-react";
@@ -26,6 +27,7 @@ const iconMap: Record<string, LucideIcon> = {
   Users,
   Megaphone,
   Activity,
+  TrendingUp,
   Settings,
 };
 
