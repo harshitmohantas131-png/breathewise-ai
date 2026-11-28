@@ -1,11 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AirQualityQuerySchema } from "@/lib/validation/aqi-schema";
 import { openWeatherProvider } from "@/lib/aq/providers/openweather-provider";
+import { getCorrelationId, withCorrelationHeaders } from "@/lib/observability/correlation";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
+  const correlationId = getCorrelationId(request.headers);
+
   try {
     const searchParams = request.nextUrl.searchParams;
     const latParam = searchParams.get("lat");
@@ -17,8 +20,12 @@ export async function GET(request: NextRequest) {
         {
           error: "Missing required query parameters: 'lat' and 'lon' must be provided.",
           code: "MISSING_COORDINATES",
+          correlationId,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -34,8 +41,12 @@ export async function GET(request: NextRequest) {
           error: "Invalid query parameters.",
           details: validationResult.error.issues.map((i) => i.message),
           code: "INVALID_PARAMETERS",
+          correlationId,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -51,12 +62,14 @@ export async function GET(request: NextRequest) {
         count: forecast.length,
         isForecast: true,
         data: forecast,
+        correlationId,
       },
       {
         status: 200,
-        headers: {
-          "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=300",
-        },
+        headers: withCorrelationHeaders(
+          { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=300" },
+          correlationId
+        ),
       }
     );
   } catch (err: unknown) {
@@ -67,8 +80,12 @@ export async function GET(request: NextRequest) {
         {
           error: "Air quality provider is not configured. OPENWEATHER_API_KEY is missing in server environment.",
           code: "CONFIG_ERROR",
+          correlationId,
         },
-        { status: 500 }
+        {
+          status: 500,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -77,8 +94,12 @@ export async function GET(request: NextRequest) {
         {
           error: "Upstream air quality forecast request timed out. Please retry shortly.",
           code: "UPSTREAM_TIMEOUT",
+          correlationId,
         },
-        { status: 504 }
+        {
+          status: 504,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -87,8 +108,12 @@ export async function GET(request: NextRequest) {
         {
           error: "Upstream authentication failed. OpenWeather API key is invalid or pending activation.",
           code: "AUTH_ERROR",
+          correlationId,
         },
-        { status: 502 }
+        {
+          status: 502,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -97,8 +122,12 @@ export async function GET(request: NextRequest) {
         error: "Failed to retrieve air quality forecast from provider.",
         details: message,
         code: "PROVIDER_ERROR",
+        correlationId,
       },
-      { status: 502 }
+      {
+        status: 502,
+        headers: withCorrelationHeaders(undefined, correlationId),
+      }
     );
   }
 }
