@@ -14,7 +14,7 @@
  *      * CPCB STATUTORY MINIMUM: Published CPCB NAQI methodology specifies a minimum of
  *        16 hours of valid data for an individual pollutant sub-index.
  *      * BREATHEWISEAI APPLICATION THRESHOLD: BreatheWiseAI applies a stricter, conservative
- *        quality-control threshold of 18 hours (75% temporal completeness) for certified reporting.
+ *        quality-control threshold of 18 hours (75% temporal completeness) for application-level reporting.
  *      * COMPOSITE AQI MANDATE: An official CPCB composite AQI requires monitoring of at least
  *        3 criteria pollutants, at least one of which MUST be PM2.5 or PM10. Satisfying individual
  *        pollutant completeness thresholds yields only an individual sub-index, NEVER a complete AQI.
@@ -93,7 +93,7 @@ export const CPCB_BENCHMARK_CITATION: BenchmarkCitation = {
   compositeAqiRequirement:
     "Official CPCB AQI requires monitoring of at least 3 criteria pollutants with at least one being PM2.5 or PM10. Evaluating PM2.5 alone provides a pollutant sub-index, not a complete AQI.",
   statutoryStandardNote:
-    "CPCB PM2.5 concentration breakpoints are legally based on 24-hour average concentrations requiring at least 75% temporal data completeness (18+ hours). Instantaneous or short-term values cannot be certified as official CPCB sub-indices.",
+    "CPCB PM2.5 concentration breakpoints are legally based on 24-hour average concentrations requiring at least 75% temporal data completeness (18+ hours). Instantaneous or short-term values do not satisfy CPCB 24-hour sub-index criteria.",
 };
 
 export const US_EPA_BENCHMARK_CITATION: BenchmarkCitation = {
@@ -191,7 +191,7 @@ export function validateCPCBAveragingPeriodEligibility(params: {
         isOfficialCPCBSubIndexEligible: false,
         hoursCovered: observedCount,
         coveragePercent: coveragePct,
-        explanation: `Ineligible for official CPCB 24-hr sub-index: Found ${observedCount} hourly observations in the 24-hour window (${coveragePct}% coverage). Below CPCB statutory minimum of 16 hours. Missing hourly data is not fabricated or interpolated.`,
+        explanation: `Ineligible for CPCB 24-hr sub-index comparison: Found ${observedCount} hourly observations in the 24-hour window (${coveragePct}% coverage). Below CPCB statutory minimum of 16 hours. Missing hourly data is not fabricated or interpolated.`,
       };
     }
 
@@ -230,7 +230,7 @@ export function validateCPCBAveragingPeriodEligibility(params: {
       isOfficialCPCBSubIndexEligible: true,
       hoursCovered: observedCount,
       coveragePercent: coveragePct,
-      explanation: `Observed 24-hour average satisfies both CPCB statutory minimum (>= 16 hours) and BreatheWiseAI conservative quality-control criteria (${observedCount} hours recorded).`,
+      explanation: `Observed 24-hour average satisfies both CPCB statutory minimum (>= 16 hours) and BreatheWiseAI conservative quality-control criteria (${observedCount} hours recorded). Application-evaluated eligibility only; not an official government certification.`,
     };
   }
 
@@ -247,7 +247,7 @@ export function validateCPCBAveragingPeriodEligibility(params: {
     isCpcbMinimumDataRequirementSatisfied: false,
     isApplicationCompletenessRequirementSatisfied: false,
     isOfficialCPCBSubIndexEligible: false,
-    explanation: `Ineligible for official CPCB sub-index: Evaluated value represents a short-term (${averagingPeriod}) reading. CPCB NAQI PM2.5 breakpoints are defined exclusively for 24-hour average concentrations. Short-term values cannot be certified as official CPCB sub-indices.`,
+    explanation: `Ineligible for CPCB sub-index comparison: Evaluated value represents a short-term (${averagingPeriod}) reading. CPCB NAQI PM2.5 breakpoints are defined exclusively for 24-hour average concentrations. Short-term values do not satisfy CPCB 24-hour sub-index criteria.`,
   };
 }
 
@@ -553,6 +553,7 @@ export function computeObserved24HourAverage(
   cpcbEligibilityStatus: CPCBRegulatoryClassificationStatus;
   coveragePercent: number;
   isEligible: boolean;
+  explanation?: string;
   limitation?: string;
   outOfWindowCount: number;
   invalidValuesCount: number;
@@ -654,6 +655,7 @@ export function computeObserved24HourAverage(
     cpcbEligibilityStatus: "official_cpcb_subindex_eligible",
     coveragePercent,
     isEligible: true,
+    explanation: `Observed 24-hour average satisfies published CPCB statutory minimum (>= 16 hours) and BreatheWiseAI conservative quality-control criteria (${sampleCount} hours recorded). Application-evaluated eligibility only; not an official government certification.`,
     outOfWindowCount,
     invalidValuesCount,
     duplicateTimestampsCount,

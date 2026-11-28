@@ -46,8 +46,8 @@ Level 10.0.3 provides the final regulatory classification certification, retrosp
 | `src/lib/predictive/benchmark-registry.ts` | **MODIFIED** | Corrected CPCB 16h vs 18h completeness attribution, added 3-pollutant composite verification, updated `computeObserved24HourAverage` with deduplication and invalid sample filtering, and enforced `illustrative_benchmark_comparison` on projections. |
 | `src/lib/predictive/backtesting-engine.ts` | **MODIFIED** | Implemented deterministic one-to-one target matching, persistence baseline benchmarking, sample-depth non-certification disclosures, and empty data handling. |
 | `src/components/predictive/predictive-dashboard-shell.tsx` | **MODIFIED** | Added Persistence Baseline comparison card, one-to-one target matching disclosures, and sample-depth non-certification notices. |
-| `tests/unit/predictive-validation-averaging.test.ts` | **MODIFIED** | Added 8 comprehensive regression tests (15, 16, 17, 18, 24 boundaries, deduplication, 3-pollutant composite mandate, projected non-eligibility, one-to-one matching, persistence baseline, and sample depth). |
-| `README.md` | **MODIFIED** | Updated test suite count to 644 tests across 49 test suites. |
+| `tests/unit/predictive-validation-averaging.test.ts` | **MODIFIED** | Added 12 comprehensive regression & edge-case tests (15, 16, 17, 18, 24 boundaries, deduplication, 3-pollutant composite mandate, projected non-eligibility, one-to-one matching, persistence baseline, persistence edge cases, adversarial matching, and non-certification disclosures). |
+| `README.md` | **MODIFIED** | Updated test suite count to 648 tests across 49 test suites. |
 | `docs/ARCHITECTURE.md` | **MODIFIED** | Added Section 22 documenting Level 10.0.3 regulatory classification, target matching, persistence baseline, and non-certification specifications. |
 | `docs/LEVEL_10_0_3_IMPLEMENTATION_REPORT.md` | **CREATED** | Comprehensive release certification report. |
 
@@ -188,11 +188,11 @@ Decimal transitions verified at every boundary: 12.0/12.1, 35.4/35.5, 55.4/55.5,
 
 | Verification Check | Tool / Command | Result |
 | :--- | :--- | :---: |
-| **Predictive Validation & Averaging Suite** | `npx vitest run tests/unit/predictive-validation-averaging.test.ts` | **27 / 27 Passed** |
+| **Predictive Validation & Averaging Suite** | `npx vitest run tests/unit/predictive-validation-averaging.test.ts` | **31 / 31 Passed** |
 | **Scientific Integrity Unit Suite** | `npx vitest run tests/unit/predictive-scientific-integrity.test.ts` | **18 / 18 Passed** |
 | **Predictive Intelligence Engine Suite** | `npx vitest run tests/unit/predictive-intelligence.test.ts` | **28 / 28 Passed** |
 | **Predictive API Integration Suite** | `npx vitest run tests/integration/predictive-api.test.ts` | **14 / 14 Passed** |
-| **Full Unit & Integration Suite** | `npm test` (`vitest run`) | **644 / 644 Passed (49 suites)** |
+| **Full Unit & Integration Suite** | `npm test` (`vitest run`) | **648 / 648 Passed (49 suites)** |
 | **TypeScript Strict Compilation** | `npm run typecheck` (`tsc --noEmit`) | **Passed (0 errors)** |
 | **ESLint Quality Verification** | `npm run lint` (`next lint`) | **Passed (0 warnings/errors)** |
 | **Next.js Production Build** | `npm run build` | **Passed (14/14 static pages, 0 errors)** |
@@ -215,11 +215,45 @@ Decimal transitions verified at every boundary: 12.0/12.1, 35.4/35.5, 55.4/55.5,
 
 ---
 
-## 15. Scope Stop Statement & Release Approval Recommendation
+---
+
+## 15. Final Closure Verification & Edge-Case Audit Evidence
+
+Following the final Level 10.0.3 closure review, three critical scientific areas were audited, remediated, and verified:
+
+### 1. CPCB Terminology & Application-Calculated Eligibility Distinction
+- **Application vs Accreditation:** Evaluated statuses (`official_cpcb_subindex_eligible`, `isOfficialCPCBSubIndexEligible`) represent application-level compliance tests against published statutory standards. They do not constitute official regulatory accreditation, endorsement, or certification by the Central Pollution Control Board (CPCB).
+- **Explanation Standardization:** All diagnostic explanations explicitly declare:
+  *"Application-evaluated eligibility only; not an official government certification."*
+- **Preserved Thresholds:** The underlying CPCB 16-hour statutory minimum and BreatheWiseAI 18-hour conservative quality-control threshold remain strictly in effect.
+
+### 2. Persistence Baseline Mathematical Edge Cases
+- **Persistence MAE > 0:** Standard bounded forecast skill score calculation verified ($20.0\%$ for model MAE 8 vs pers MAE 10, $-20.0\%$ for model MAE 12 vs pers MAE 10).
+- **Persistence MAE == 0:** Guarded against division-by-zero, returning $0.0\%$ with no `NaN` or `Infinity` exposed. Correctly classifies performance as `underperforms_persistence` (if model MAE > 0) or `comparable_to_persistence` (if model MAE == 0).
+- **Model MAE == Persistence MAE:** Evaluates cleanly to $0.0\%$ skill score and `comparable_to_persistence`.
+- **Floating-Point Near-Equality:** Handled via epsilon tolerance ($10^{-5}$), ensuring that differences like `10.000000000000002` vs `10.0` or `15.000001` vs `15.0` are classified as `comparable_to_persistence` with a $0.0\%$ skill score.
+- **No Paired Observations:** Backtests with empty or unmatchable cohorts strictly return `persistenceComparison: null`, preventing numerical anomalies.
+
+### 3. One-to-One Target Matching: Policy Documentation & Adversarial Verification
+- **Adversarial Cadence Overlap:** Verified across 3 rolling-origin windows with 2 overlapping target observations. Window 1 claimed Observation A, Window 2 claimed Observation B, and Window 3 was marked missing (`hasActualObservation: false`) with strict exclusion accounting.
+- **Single-Use Enforcement:** `matchedObservationIds` guarantees each observation is assigned at most once across the backtest.
+- **Documented Greedy Policy Limitations:** The engine's `matchingPolicyLimitations` explicitly documents that matching operates as a sequential greedy nearest-candidate search in chronological walk-forward order. It does not claim global bipartite assignment optimality (such as Hungarian min-cost matching) across all windows simultaneously, intentionally preserving temporal causality.
+
+### 4. Categorical Separation of Evidence
+To guarantee complete scientific integrity and prevent misrepresentation, all system evidence is categorized into five distinct layers:
+1. **Implementation Tests (49 Suites, 648 Tests):** Automated unit and integration tests executing within the repository (`tests/`) verifying code logic, route authentication, schema validation, and SQLite durability.
+2. **Synthetic Algorithmic Regression Tests:** Controlled synthetic scenarios verifying mathematical invariants, walk-forward mechanics, division-by-zero guards, and boundary transitions.
+3. **Genuine Historical Backtesting Results:** Evaluations conducted against real recorded monitoring data in `data/breathewise.db`. In environments without pre-seeded field observations, the engine strictly outputs `insufficient_historical_data_for_performance_evaluation` with zero fabricated data.
+4. **Application Eligibility:** Internal algorithmic compliance evaluation assessing telemetry against published criteria.
+5. **Official Regulatory Provenance:** Statutory benchmarks cited directly from official publications: CPCB National Air Quality Index (October 2014) and US EPA 40 CFR Part 58 (2018).
+
+---
+
+## 16. Scope Stop Statement & Release Approval Recommendation
 
 > [!CAUTION]
 > **LEVEL 10.0.3 IS FULLY CERTIFIED AND COMPLETED.**  
-> - All 644 unit and integration tests passing across 49 test suites.  
+> - All 648 unit and integration tests passing across 49 test suites.  
 > - TypeScript strict mode, ESLint, and Next.js production build verified with 0 errors.  
 > - Full Git linear ancestry preserved from Level 0 through Level 10.0.3.  
 > - **FEATURE FREEZE ACTIVE: DO NOT BEGIN LEVEL 11.**

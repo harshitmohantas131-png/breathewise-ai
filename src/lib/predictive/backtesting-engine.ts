@@ -124,6 +124,8 @@ export class HistoricalBacktestingEngine {
       cadenceToleranceMinutes: targetToleranceMinutes,
       cadenceToleranceJustification,
       matchingPolicy: "one_to_one_deterministic_nearest",
+      matchingPolicyLimitations:
+        "Greedy sequential nearest-candidate matching processed in chronological walk-forward order. Observations are single-use (matched at most once). This policy guarantees deterministic reproducibility and temporal causality, but does not solve a global bipartite assignment across all windows simultaneously.",
       duplicateTargetPolicy: "each_observation_matched_at_most_once",
       unmatchedTargetPolicy: "marked_missing_target_without_imputation",
       tieBreakingPolicy: "earliest_timestamp_deterministic_preference",
@@ -175,6 +177,7 @@ export class HistoricalBacktestingEngine {
             hasSufficientValidationData: false,
             isPerformanceEvaluated: false,
             insufficientDataReason: "Pollutant mismatch in backtesting cohort: Dataset mixes multiple pollutants.",
+            persistenceComparison: null,
           },
           [],
           { totalWindows: 0, eligible: 0, paired: 0, missing: 0, excluded: validObs.length },
@@ -196,6 +199,7 @@ export class HistoricalBacktestingEngine {
             hasSufficientValidationData: false,
             isPerformanceEvaluated: false,
             insufficientDataReason: "Station mismatch in backtesting cohort: Dataset mixes disparate geographic locations.",
+            persistenceComparison: null,
           },
           [],
           { totalWindows: 0, eligible: 0, paired: 0, missing: 0, excluded: validObs.length },
@@ -217,6 +221,7 @@ export class HistoricalBacktestingEngine {
             hasSufficientValidationData: false,
             isPerformanceEvaluated: false,
             insufficientDataReason: "Unit mismatch in backtesting cohort: Dataset mixes multiple measurement units.",
+            persistenceComparison: null,
           },
           [],
           { totalWindows: 0, eligible: 0, paired: 0, missing: 0, excluded: validObs.length },
@@ -238,6 +243,7 @@ export class HistoricalBacktestingEngine {
             hasSufficientValidationData: false,
             isPerformanceEvaluated: false,
             insufficientDataReason: "Averaging period mismatch: Observations must share a consistent averaging interval.",
+            persistenceComparison: null,
           },
           [],
           { totalWindows: 0, eligible: 0, paired: 0, missing: 0, excluded: validObs.length },
@@ -259,6 +265,7 @@ export class HistoricalBacktestingEngine {
           hasSufficientValidationData: false,
           isPerformanceEvaluated: false,
           insufficientDataReason: `Dataset contains only ${validObs.length} observation(s); minimum required for ${horizon} horizon is ${rules.minObservations}.`,
+          persistenceComparison: null,
         },
         [],
         { totalWindows: 0, eligible: 0, paired: 0, missing: 0, excluded: validObs.length },
@@ -448,14 +455,9 @@ export class HistoricalBacktestingEngine {
       const sumPersSq = persistenceErrors.reduce((acc, p) => acc + p.sqErr, 0);
       const persRmse = Math.round(Math.sqrt(sumPersSq / pairedSampleCount) * 100) / 100;
 
-      let modelVsPersistence: PersistenceComparison["modelVsPersistence"] = "comparable_to_persistence";
-      if (mae < persMae) {
-        modelVsPersistence = "outperforms_persistence";
-      } else if (mae > persMae) {
-        modelVsPersistence = "underperforms_persistence";
-      }
+      const modelVsPersistence = HistoricalBacktestingEngine.classifyModelVsPersistence(mae, persMae);
+      const skillScore = HistoricalBacktestingEngine.calculatePersistenceSkillScore(mae, persMae);
 
-      const skillScore = persMae > 0 ? Math.round((1 - mae / persMae) * 1000) / 10 : 0;
       const persistenceComparison: PersistenceComparison = {
         persistenceMAE: persMae,
         persistenceRMSE: persRmse,
@@ -501,5 +503,52 @@ export class HistoricalBacktestingEngine {
       },
       valWindow
     );
+  }
+
+  /**
+   * Calculates relative skill score percentage against a persistence baseline:
+   * Skill Score (%) = (1 - (Model MAE / Persistence MAE)) * 100
+   *
+   * Mathematical and Edge-Case Safeguards:
+   * 1. Persistence MAE > 0: Computes standard bounded percentage rounded to 1 decimal place.
+   * 2. Persistence MAE == 0: Guarded against division-by-zero; returns 0.0 without NaN or Infinity.
+   * 3. Model MAE == Persistence MAE: Evaluates cleanly to 0.0%.
+   * 4. Floating-Point Near-Equality: Differences within 1e-5 are treated as exact equality (0.0%).
+   * 5. Non-finite values: Safely handled returning 0.0.
+   */
+  public static calculatePersistenceSkillScore(modelMae: number, persistenceMae: number): number {
+    if (!Number.isFinite(modelMae) || !Number.isFinite(persistenceMae)) {
+      return 0.0;
+    }
+    if (persistenceMae <= 0) {
+      return 0.0;
+    }
+    if (Math.abs(modelMae - persistenceMae) < 1e-5) {
+      return 0.0;
+    }
+    const raw = (1 - modelMae / persistenceMae) * 100;
+    if (!Number.isFinite(raw)) {
+      return 0.0;
+    }
+    return Math.round(raw * 10) / 10;
+  }
+
+  /**
+   * Classifies model performance relative to persistence baseline.
+   * Uses an epsilon boundary (default 0.005) to accommodate floating-point near-equality.
+   */
+  public static classifyModelVsPersistence(
+    modelMae: number,
+    persistenceMae: number,
+    epsilon = 0.005
+  ): "outperforms_persistence" | "comparable_to_persistence" | "underperforms_persistence" {
+    if (!Number.isFinite(modelMae) || !Number.isFinite(persistenceMae)) {
+      return "comparable_to_persistence";
+    }
+    const diff = modelMae - persistenceMae;
+    if (Math.abs(diff) <= epsilon) {
+      return "comparable_to_persistence";
+    }
+    return diff < 0 ? "outperforms_persistence" : "underperforms_persistence";
   }
 }

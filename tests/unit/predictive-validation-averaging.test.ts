@@ -911,4 +911,161 @@ describe("Level 10.0.2: Forecast Validation, Averaging-Period Integrity & Final 
       expect(desc).toContain("certified forecast accuracy");
     });
   });
+
+  describe("Level 10.0.3 Closure Verification: Persistence & Matching Edge Cases", () => {
+    it("handles persistence baseline skill calculation across all edge cases", () => {
+      // 1. Persistence MAE greater than zero
+      const skillOutperform = HistoricalBacktestingEngine.calculatePersistenceSkillScore(8, 10);
+      expect(skillOutperform).toBe(20.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(8, 10)).toBe("outperforms_persistence");
+
+      const skillUnderperform = HistoricalBacktestingEngine.calculatePersistenceSkillScore(12, 10);
+      expect(skillUnderperform).toBe(-20.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(12, 10)).toBe("underperforms_persistence");
+
+      // 2. Persistence MAE equal to zero (prevents division by zero, NaN, Infinity)
+      const skillZeroPersMae = HistoricalBacktestingEngine.calculatePersistenceSkillScore(5, 0);
+      expect(skillZeroPersMae).toBe(0.0);
+      expect(Number.isFinite(skillZeroPersMae)).toBe(true);
+      expect(isNaN(skillZeroPersMae)).toBe(false);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(5, 0)).toBe("underperforms_persistence");
+
+      // Both model and persistence have zero error
+      const skillBothZero = HistoricalBacktestingEngine.calculatePersistenceSkillScore(0, 0);
+      expect(skillBothZero).toBe(0.0);
+      expect(Number.isFinite(skillBothZero)).toBe(true);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(0, 0)).toBe("comparable_to_persistence");
+
+      // 3. Model MAE equal to persistence MAE
+      const skillEqual = HistoricalBacktestingEngine.calculatePersistenceSkillScore(12.5, 12.5);
+      expect(skillEqual).toBe(0.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(12.5, 12.5)).toBe("comparable_to_persistence");
+
+      // 4. Floating-point near-equality
+      const skillNearEq1 = HistoricalBacktestingEngine.calculatePersistenceSkillScore(10.000000000000002, 10.0);
+      expect(skillNearEq1).toBe(0.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(10.000000000000002, 10.0)).toBe("comparable_to_persistence");
+
+      const skillNearEq2 = HistoricalBacktestingEngine.calculatePersistenceSkillScore(15.000001, 15.0);
+      expect(skillNearEq2).toBe(0.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(15.000001, 15.0)).toBe("comparable_to_persistence");
+
+      // Non-finite safeguards
+      expect(HistoricalBacktestingEngine.calculatePersistenceSkillScore(NaN, 10)).toBe(0.0);
+      expect(HistoricalBacktestingEngine.calculatePersistenceSkillScore(10, Infinity)).toBe(0.0);
+    });
+
+    it("verifies no paired observations results in null persistence comparison without NaN or Infinity", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+      // Only 3 training observations at t=0, 1, 2. No observations around target at t=8 (6h horizon).
+      const obs = makeObservations([50, 52, 54], baseTime, { geographicReference: "Delhi Central" });
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi Central",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: obs,
+        options: { stepHours: 1, minPairedSamplesForMetrics: 3 },
+      });
+
+      expect(report.pairedSampleCount).toBe(0);
+      expect(report.metrics.persistenceComparison).toBeNull();
+      expect(report.persistenceComparison).toBeNull();
+      expect(report.metrics.meanAbsoluteError).toBeNull();
+      expect(report.metrics.rootMeanSquareError).toBeNull();
+      expect(report.metrics.hasSufficientValidationData).toBe(false);
+    });
+
+    it("adversarial test: enforces single-use observation tracking across overlapping target windows", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+
+      // 4 training observations (t=0..3h) so 6h forecasts can be generated at t=3, 4, 5
+      const trainingObs = makeObservations([50, 52, 54, 56], baseTime, {
+        geographicReference: "Delhi East",
+        scale: "CAAQMS",
+      });
+
+      // Horizon is 6h:
+      // Window 1: eval at t=3h -> target is t=9h (tolerance: 8:15 .. 9:45)
+      // Window 2: eval at t=4h -> target is t=10h (tolerance: 9:15 .. 10:45)
+      // Window 3: eval at t=5h -> target is t=11h (tolerance: 10:15 .. 11:45)
+      //
+      // Provide only TWO target observations:
+      // Obs A at 9:30 (valid for Window 1 and Window 2)
+      // Obs B at 10:30 (valid for Window 2 and Window 3)
+      // Window 3 has NO unconsumed observation in its tolerance window.
+      const obsA: ObservationDataPoint = {
+        id: "obs-target-A",
+        timestamp: new Date(baseTime.getTime() + (9 * 60 + 30) * 60 * 1000).toISOString(), // 9:30
+        value: 70,
+        unit: "µg/m³",
+        pollutant: "PM2.5",
+        scale: "CAAQMS",
+        methodology: "regulatory_reference_station",
+        dataFreshness: "historical",
+        geographicReference: "Delhi East",
+      };
+
+      const obsB: ObservationDataPoint = {
+        id: "obs-target-B",
+        timestamp: new Date(baseTime.getTime() + (10 * 60 + 30) * 60 * 1000).toISOString(), // 10:30
+        value: 85,
+        unit: "µg/m³",
+        pollutant: "PM2.5",
+        scale: "CAAQMS",
+        methodology: "regulatory_reference_station",
+        dataFreshness: "historical",
+        geographicReference: "Delhi East",
+      };
+
+      const cohort = [...trainingObs, obsA, obsB];
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi East",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: cohort,
+        options: { stepHours: 1, targetToleranceMinutes: 45 },
+      });
+
+      // Window 1 claims Obs A
+      const win1 = report.windows.find((w) => w.windowIndex === 1);
+      expect(win1?.hasActualObservation).toBe(true);
+      expect(win1?.actualValue).toBe(70);
+
+      // Window 2 claims Obs B (since Obs A is already consumed by Window 1)
+      const win2 = report.windows.find((w) => w.windowIndex === 2);
+      expect(win2?.hasActualObservation).toBe(true);
+      expect(win2?.actualValue).toBe(85);
+
+      // Window 3 has target at 11:00. Obs B (10:30) is in tolerance, BUT already consumed by Window 2!
+      // Therefore Window 3 MUST be marked missing!
+      const win3 = report.windows.find((w) => w.windowIndex === 3);
+      expect(win3?.hasActualObservation).toBe(false);
+      expect(win3?.exclusionReason).toContain("missing or already matched");
+
+      // Verify strict exclusion accounting
+      expect(report.pairedSampleCount).toBe(2);
+      expect(report.missingTargetCount).toBeGreaterThanOrEqual(1);
+
+      // Verify documented limitations of greedy sequential matching policy
+      expect(report.matchingPolicyLimitations).toBeDefined();
+      expect(report.matchingPolicyLimitations).toContain("Greedy sequential nearest-candidate matching");
+      expect(report.matchingPolicyLimitations).toContain("does not solve a global bipartite assignment");
+    });
+
+    it("verifies CPCB eligibility terminology represents application evaluation rather than government certification", () => {
+      const baseTime = new Date("2026-11-25T12:00:00.000Z");
+      const obs18 = makeObservations(Array(18).fill(110), new Date(baseTime.getTime() - 18 * 3600 * 1000));
+      const calc18 = computeObserved24HourAverage(obs18, baseTime);
+
+      expect(calc18.isEligible).toBe(true);
+      expect(calc18.isOfficialCPCBSubIndexEligible).toBe(true);
+      expect(calc18.cpcbEligibilityStatus).toBe("official_cpcb_subindex_eligible");
+      // Verify non-certification explanation disclosure
+      expect(calc18.explanation).toContain("Application-evaluated eligibility only; not an official government certification");
+    });
+  });
 });

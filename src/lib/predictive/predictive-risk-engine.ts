@@ -93,7 +93,7 @@ export class PredictiveRiskEngine {
           isEligible: false,
           status: "ineligible_short_term",
           explanation:
-            "CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point estimates cannot be certified as official CPCB 24-hour sub-indices.",
+            "CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point estimates do not qualify for CPCB 24-hour sub-index classification.",
         },
         riskClassification: "indeterminate",
         currentObservedCondition: currentDesc,
@@ -173,7 +173,7 @@ export class PredictiveRiskEngine {
         isEligible: false,
         status: "ineligible_short_term",
         explanation:
-          `CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point projections (${horizon}) cannot be certified as official CPCB 24-hour sub-indices.`,
+          `CPCB 2014 NAQI PM2.5 breakpoints require 24-hour average concentrations. Instantaneous or short-term point projections (${horizon}) do not qualify for CPCB 24-hour sub-index classification.`,
       },
       riskClassification: riskClass,
       currentObservedCondition: currentDesc,

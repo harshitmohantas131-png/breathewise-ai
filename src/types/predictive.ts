@@ -73,6 +73,11 @@ export type ValidationStatus =
   | "validation_data_available"
   | "performance_evaluated";
 
+/**
+ * CPCB Averaging Period Eligibility Status
+ * Represents application-evaluated compliance with published CPCB NAQI criteria.
+ * Note: Reflects algorithmic criteria evaluation; not official government certification.
+ */
 export type CPCBAveragingStatus =
   | "eligible_24h_average"
   | "official_cpcb_subindex_eligible"
@@ -82,6 +87,10 @@ export type CPCBAveragingStatus =
   | "ineligible_incompatible_period"
   | "illustrative_benchmark_comparison";
 
+/**
+ * CPCB Regulatory Classification Status
+ * Explicit status hierarchy separating observed compliant cohorts from illustrative projections.
+ */
 export type CPCBRegulatoryClassificationStatus =
   | "official_cpcb_subindex_eligible"
   | "ineligible_short_term_projection"
@@ -365,6 +374,7 @@ export interface HistoricalBacktestReport {
   cadenceToleranceMinutes: number;
   cadenceToleranceJustification: string;
   matchingPolicy: string;
+  matchingPolicyLimitations?: string;
   duplicateTargetPolicy: string;
   unmatchedTargetPolicy: string;
   tieBreakingPolicy: string;
