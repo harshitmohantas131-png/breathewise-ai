@@ -923,6 +923,11 @@ describe("Level 10.0.2: Forecast Validation, Averaging-Period Integrity & Final 
       expect(skillUnderperform).toBe(-20.0);
       expect(HistoricalBacktestingEngine.classifyModelVsPersistence(12, 10)).toBe("underperforms_persistence");
 
+      // Zero model MAE with positive persistence MAE (perfect model forecast)
+      const skillZeroModelMae = HistoricalBacktestingEngine.calculatePersistenceSkillScore(0, 10);
+      expect(skillZeroModelMae).toBe(100.0);
+      expect(HistoricalBacktestingEngine.classifyModelVsPersistence(0, 10)).toBe("outperforms_persistence");
+
       // 2. Persistence MAE equal to zero (prevents division by zero, NaN, Infinity)
       const skillZeroPersMae = HistoricalBacktestingEngine.calculatePersistenceSkillScore(5, 0);
       expect(skillZeroPersMae).toBe(0.0);
@@ -1066,6 +1071,57 @@ describe("Level 10.0.2: Forecast Validation, Averaging-Period Integrity & Final 
       expect(calc18.cpcbEligibilityStatus).toBe("official_cpcb_subindex_eligible");
       // Verify non-certification explanation disclosure
       expect(calc18.explanation).toContain("Application-evaluated eligibility only; not an official government certification");
+    });
+
+    it("verifies deterministic tie-breaking on earlier timestamp for equidistant observation candidates", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+      // 4 training observations (t=0..3h) so 6h forecast can be generated at t=3h (target at 9h)
+      const trainingObs = makeObservations([50, 52, 54, 56], baseTime, {
+        geographicReference: "Delhi West",
+        scale: "CAAQMS",
+      });
+
+      // Target is at 9:00.
+      // Provide TWO candidates at equal absolute distance (15 minutes from target):
+      // Cand 1 at 8:45 (diff: 15 min, earlier)
+      // Cand 2 at 9:15 (diff: 15 min, later)
+      const cand1: ObservationDataPoint = {
+        id: "cand-earlier-845",
+        timestamp: new Date(baseTime.getTime() + (8 * 60 + 45) * 60 * 1000).toISOString(),
+        value: 65,
+        unit: "µg/m³",
+        pollutant: "PM2.5",
+        scale: "CAAQMS",
+        methodology: "regulatory_reference_station",
+        dataFreshness: "historical",
+        geographicReference: "Delhi West",
+      };
+
+      const cand2: ObservationDataPoint = {
+        id: "cand-later-915",
+        timestamp: new Date(baseTime.getTime() + (9 * 60 + 15) * 60 * 1000).toISOString(),
+        value: 95,
+        unit: "µg/m³",
+        pollutant: "PM2.5",
+        scale: "CAAQMS",
+        methodology: "regulatory_reference_station",
+        dataFreshness: "historical",
+        geographicReference: "Delhi West",
+      };
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi West",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: [...trainingObs, cand1, cand2],
+        options: { stepHours: 1, targetToleranceMinutes: 45 },
+      });
+
+      const win1 = report.windows.find((w) => w.windowIndex === 1);
+      expect(win1?.hasActualObservation).toBe(true);
+      // Invariant: Tie-breaker deterministically chooses cand1 (earlier timestamp 8:45, value 65)
+      expect(win1?.actualValue).toBe(65);
     });
   });
 });

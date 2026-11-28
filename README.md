@@ -506,7 +506,7 @@ npm run typecheck
 # Code quality & Next.js Core Web Vitals
 npm run lint
 
-# Unit & Integration Tests (Vitest - 648 tests across 49 suites)
+# Unit & Integration Tests (Vitest - 649 tests across 49 suites)
 npm run test
 
 # Production Build (Statically prerendered App Router pages & dynamic Node.js routes)

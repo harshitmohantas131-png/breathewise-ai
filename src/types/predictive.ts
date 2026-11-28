@@ -76,7 +76,11 @@ export type ValidationStatus =
 /**
  * CPCB Averaging Period Eligibility Status
  * Represents application-evaluated compliance with published CPCB NAQI criteria.
- * Note: Reflects algorithmic criteria evaluation; not official government certification.
+ * Note: Internal enum values such as 'official_cpcb_subindex_eligible' are retained
+ * for backward-compatible schema contracts and signify that the observation cohort satisfies
+ * published statutory completeness (>= 16h) and application QC (>= 18h) criteria.
+ * This represents algorithmic criteria evaluation only; not official government certification,
+ * accreditation, or endorsement by the Central Pollution Control Board.
  */
 export type CPCBAveragingStatus =
   | "eligible_24h_average"
@@ -90,6 +94,11 @@ export type CPCBAveragingStatus =
 /**
  * CPCB Regulatory Classification Status
  * Explicit status hierarchy separating observed compliant cohorts from illustrative projections.
+ * - "official_cpcb_subindex_eligible": Application-evaluated criteria compliance (>= 16h CPCB statutory,
+ *   >= 18h application QC). Does not imply government certification or accreditation.
+ * - "ineligible_short_term_projection": Short-term reading/projection ineligible for 24h averaging.
+ * - "ineligible_insufficient_coverage": Coverage below minimum thresholds.
+ * - "illustrative_benchmark_comparison": Damped trajectory projection evaluated for illustrative comparison.
  */
 export type CPCBRegulatoryClassificationStatus =
   | "official_cpcb_subindex_eligible"

@@ -316,7 +316,7 @@ export function PredictiveDashboardShell() {
             <div className="text-[11px] font-semibold text-charcoal-700">
               CPCB Tier (Short-term): {riskAssessment.observedCPCBPM25Category} | EPA: {riskAssessment.observedUSEPAPM25Category || "N/A"}
               <span className="block text-[10px] text-muted-foreground font-normal">
-                (Ineligible for official 24-hr CPCB sub-index: requires verified 24h averaging)
+                (Ineligible for 24-hr CPCB sub-index criteria: requires verified 24h averaging)
               </span>
             </div>
           )}

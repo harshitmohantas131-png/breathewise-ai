@@ -46,8 +46,8 @@ Level 10.0.3 provides the final regulatory classification certification, retrosp
 | `src/lib/predictive/benchmark-registry.ts` | **MODIFIED** | Corrected CPCB 16h vs 18h completeness attribution, added 3-pollutant composite verification, updated `computeObserved24HourAverage` with deduplication and invalid sample filtering, and enforced `illustrative_benchmark_comparison` on projections. |
 | `src/lib/predictive/backtesting-engine.ts` | **MODIFIED** | Implemented deterministic one-to-one target matching, persistence baseline benchmarking, sample-depth non-certification disclosures, and empty data handling. |
 | `src/components/predictive/predictive-dashboard-shell.tsx` | **MODIFIED** | Added Persistence Baseline comparison card, one-to-one target matching disclosures, and sample-depth non-certification notices. |
-| `tests/unit/predictive-validation-averaging.test.ts` | **MODIFIED** | Added 12 comprehensive regression & edge-case tests (15, 16, 17, 18, 24 boundaries, deduplication, 3-pollutant composite mandate, projected non-eligibility, one-to-one matching, persistence baseline, persistence edge cases, adversarial matching, and non-certification disclosures). |
-| `README.md` | **MODIFIED** | Updated test suite count to 648 tests across 49 test suites. |
+| `tests/unit/predictive-validation-averaging.test.ts` | **MODIFIED** | Added 13 comprehensive regression & edge-case tests (15, 16, 17, 18, 24 boundaries, deduplication, 3-pollutant composite mandate, projected non-eligibility, one-to-one matching, persistence baseline, persistence edge cases, adversarial matching, deterministic tie-breaking, and non-certification disclosures). |
+| `README.md` | **MODIFIED** | Updated test suite count to 649 tests across 49 test suites. |
 | `docs/ARCHITECTURE.md` | **MODIFIED** | Added Section 22 documenting Level 10.0.3 regulatory classification, target matching, persistence baseline, and non-certification specifications. |
 | `docs/LEVEL_10_0_3_IMPLEMENTATION_REPORT.md` | **CREATED** | Comprehensive release certification report. |
 
@@ -67,7 +67,7 @@ CPCB published methodology (`https://airquality.cpcb.gov.in/ccr_docs/How_AQI_Cal
 | **15** | $\times$ False | $\times$ False | `ineligible_insufficient_coverage` | Below CPCB statutory minimum of 16 hours. Missing data is not interpolated. |
 | **16** | $\checkmark$ True | $\times$ False | `ineligible_insufficient_coverage` | CPCB statutory minimum met; BreatheWiseAI conservative application threshold not met. |
 | **17** | $\checkmark$ True | $\times$ False | `ineligible_insufficient_coverage` | CPCB statutory minimum met; BreatheWiseAI conservative application threshold not met. |
-| **18** | $\checkmark$ True | $\checkmark$ True | `official_cpcb_subindex_eligible` | Both observation-count thresholds met; eligible for certified 24-hr sub-index. |
+| **18** | $\checkmark$ True | $\checkmark$ True | `official_cpcb_subindex_eligible` | Both observation-count thresholds met; meets application-level 24-hr sub-index criteria. |
 | **24** | $\checkmark$ True | $\checkmark$ True | `official_cpcb_subindex_eligible` | Full 24-hour diurnal coverage. |
 
 Observations with duplicate timestamps, non-finite/negative values, or falling outside $[T_{\text{ref}} - 24\text{h}, T_{\text{ref}}]$ are filtered and counted without data fabrication.
@@ -188,11 +188,11 @@ Decimal transitions verified at every boundary: 12.0/12.1, 35.4/35.5, 55.4/55.5,
 
 | Verification Check | Tool / Command | Result |
 | :--- | :--- | :---: |
-| **Predictive Validation & Averaging Suite** | `npx vitest run tests/unit/predictive-validation-averaging.test.ts` | **31 / 31 Passed** |
+| **Predictive Validation & Averaging Suite** | `npx vitest run tests/unit/predictive-validation-averaging.test.ts` | **32 / 32 Passed** |
 | **Scientific Integrity Unit Suite** | `npx vitest run tests/unit/predictive-scientific-integrity.test.ts` | **18 / 18 Passed** |
 | **Predictive Intelligence Engine Suite** | `npx vitest run tests/unit/predictive-intelligence.test.ts` | **28 / 28 Passed** |
 | **Predictive API Integration Suite** | `npx vitest run tests/integration/predictive-api.test.ts` | **14 / 14 Passed** |
-| **Full Unit & Integration Suite** | `npm test` (`vitest run`) | **648 / 648 Passed (49 suites)** |
+| **Full Unit & Integration Suite** | `npm test` (`vitest run`) | **649 / 649 Passed (49 suites)** |
 | **TypeScript Strict Compilation** | `npm run typecheck` (`tsc --noEmit`) | **Passed (0 errors)** |
 | **ESLint Quality Verification** | `npm run lint` (`next lint`) | **Passed (0 warnings/errors)** |
 | **Next.js Production Build** | `npm run build` | **Passed (14/14 static pages, 0 errors)** |
@@ -253,7 +253,7 @@ To guarantee complete scientific integrity and prevent misrepresentation, all sy
 
 > [!CAUTION]
 > **LEVEL 10.0.3 IS FULLY CERTIFIED AND COMPLETED.**  
-> - All 648 unit and integration tests passing across 49 test suites.  
+> - All 649 unit and integration tests passing across 49 test suites.  
 > - TypeScript strict mode, ESLint, and Next.js production build verified with 0 errors.  
 > - Full Git linear ancestry preserved from Level 0 through Level 10.0.3.  
 > - **FEATURE FREEZE ACTIVE: DO NOT BEGIN LEVEL 11.**
