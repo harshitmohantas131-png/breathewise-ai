@@ -162,8 +162,15 @@ BreatheWiseAI automatically initializes SQLite with high-concurrency production 
 PRAGMA journal_mode = WAL;        -- Write-Ahead Logging allows concurrent readers alongside writers
 PRAGMA busy_timeout = 5000;       -- Blocks up to 5000ms on lock contention before returning SQLITE_BUSY
 PRAGMA foreign_keys = ON;         -- Enforces relational integrity across parent-child records
-PRAGMA synchronous = NORMAL;      -- Guarantees durability while optimizing I/O throughput in WAL mode
+PRAGMA synchronous = NORMAL;      -- Synchronizes WAL on checkpoint; ensures structural page integrity but may lose recent uncheckpointed transactions upon sudden host power failure
 ```
+
+> [!NOTE]
+> **Durability Invariant (synchronous=NORMAL):**
+> In WAL mode, `PRAGMA synchronous = NORMAL` synchronizes WAL frames to persistent disk during checkpoints rather than on every individual commit. This prevents database corruption and torn pages, but does NOT guarantee zero data loss if the underlying host loses power or suffers a hard kernel panic. Zero-data-loss durability requires `synchronous = FULL`, which imposes significant fsync disk latency.
+>
+> **Backup Atomicity Invariant:**
+> SQLite's native `VACUUM INTO` command creates a clean standalone database copy without locking readers or writers. However, if a host crash occurs *during* the `VACUUM INTO` operation, the backup target file may be left incomplete or corrupted. For this reason, BreatheWiseAI's restore procedure strictly runs `PRAGMA integrity_check` and `PRAGMA foreign_key_check` on the backup file *before* executing atomic file swap (`renameSync`), rolling back safely if the backup fails integrity checks.
 
 ---
 

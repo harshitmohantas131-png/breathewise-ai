@@ -35,6 +35,10 @@ import {
 } from "@/lib/security/rate-limiter";
 import { openWeatherProvider } from "@/lib/aq/providers/openweather-provider";
 import { airQualityCache } from "@/lib/aq/cache";
+import { isGeminiRetryableError } from "@/lib/ai/gemini-client";
+import nextConfig from "../../next.config.mjs";
+import { POST as assistantChatHandler } from "@/app/api/assistant/chat/route";
+import { GET as currentAQIHandler } from "@/app/api/air-quality/current/route";
 
 describe("Level 11.0: Production Reliability, Observability & Deployment Readiness", () => {
   beforeEach(() => {
@@ -642,6 +646,143 @@ describe("Level 11.0: Production Reliability, Observability & Deployment Readine
         global.fetch = originalFetch;
         airQualityCache.clear();
       }
+    });
+  });
+
+  describe("8. Gemini POST Retry Safety & Error Classification (Level 11.0.1)", () => {
+    it("strictly rejects retrying permanent client errors and quota rate limits (400, 401, 403, 404, 429, API_KEY_INVALID)", () => {
+      expect(isGeminiRetryableError(new Error("HTTP 400 Bad Request: Invalid argument"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("API_KEY_INVALID: API key not valid"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("HTTP 401 Unauthorized: Expired token"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("HTTP 403 Forbidden: Permission denied"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("HTTP 404: models/gemini-not-found"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("429 RESOURCE_EXHAUSTED: Rate limit exceeded"))).toBe(false);
+    });
+
+    it("strictly rejects retrying ambiguous transport failures on POST generateContent to avoid duplicate generation", () => {
+      // POST generation mutation operations must not blindly retry ambiguous socket disconnects
+      expect(isGeminiRetryableError(new Error("ECONNRESET: socket connection reset by peer"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("socket hang up"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("fetch failed"))).toBe(false);
+      expect(isGeminiRetryableError(new Error("network error during transmission"))).toBe(false);
+    });
+
+    it("strictly rejects retrying cancelled or timed-out operations", () => {
+      const abortErr = new Error("The operation was aborted");
+      abortErr.name = "AbortError";
+      expect(isGeminiRetryableError(abortErr)).toBe(false);
+      expect(isGeminiRetryableError(new Error("Request timed out after 15000ms"))).toBe(false);
+    });
+
+    it("permits bounded retry ONLY for provider-confirmed transient gateway rejections (503, UNAVAILABLE, OVERLOADED)", () => {
+      expect(isGeminiRetryableError(new Error("HTTP 503 Service Unavailable"))).toBe(true);
+      expect(isGeminiRetryableError(new Error("503 UNAVAILABLE: The model is overloaded"))).toBe(true);
+      expect(isGeminiRetryableError(new Error("The model is temporarily overloaded"))).toBe(true);
+    });
+  });
+
+  describe("9. HTTP Security Headers & Restrictive CSP Verification (Level 11.0.1)", () => {
+    it("verifies Next.js production configuration defines all 6 standard security headers including CSP", async () => {
+      const headerConfigs = await nextConfig.headers!();
+      expect(headerConfigs.length).toBeGreaterThan(0);
+
+      const catchAll = headerConfigs.find((h) => h.source === "/(.*)");
+      expect(catchAll).toBeDefined();
+
+      const headerMap = new Map(catchAll!.headers.map((h) => [h.key, h.value]));
+
+      // 1. X-Content-Type-Options
+      expect(headerMap.get("X-Content-Type-Options")).toBe("nosniff");
+
+      // 2. X-Frame-Options
+      expect(headerMap.get("X-Frame-Options")).toBe("DENY");
+
+      // 3. Referrer-Policy
+      expect(headerMap.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+
+      // 4. Permissions-Policy
+      expect(headerMap.get("Permissions-Policy")).toContain("camera=()");
+      expect(headerMap.get("Permissions-Policy")).toContain("microphone=()");
+
+      // 5. Strict-Transport-Security
+      expect(headerMap.get("Strict-Transport-Security")).toContain("max-age=");
+
+      // 6. Content-Security-Policy
+      const csp = headerMap.get("Content-Security-Policy");
+      expect(csp).toBeDefined();
+      expect(csp).toContain("default-src 'self'");
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).toContain("object-src 'none'");
+      expect(csp).toContain("https://*.tile.openstreetmap.org");
+      expect(csp).toContain("https://api.openweathermap.org");
+      expect(csp).toContain("https://generativelanguage.googleapis.com");
+
+      // Strict security rule: strictly prohibited from using unsafe-eval
+      expect(csp).not.toContain("'unsafe-eval'");
+    });
+  });
+
+  describe("10. Route-Level Security Regression & Payload Size Controls (Level 11.0.1)", () => {
+    it("verifies /api/assistant/chat strictly enforces 32 KB payload limit and returns HTTP 413 with correlation ID", async () => {
+      const oversizedPayload = JSON.stringify({
+        message: "x".repeat(33 * 1024),
+      });
+
+      const req = new NextRequest("http://localhost:3000/api/assistant/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(oversizedPayload, "utf8").toString(),
+          "x-correlation-id": "corr-oversize-test",
+        },
+        body: oversizedPayload,
+      });
+
+      const res = await assistantChatHandler(req);
+      expect(res.status).toBe(413);
+
+      const json = await res.json();
+      expect(json.code).toBe("PAYLOAD_TOO_LARGE");
+      expect(json.correlationId).toBe("corr-oversize-test");
+      expect(res.headers.get(CORRELATION_ID_HEADER)).toBe("corr-oversize-test");
+    });
+
+    it("verifies /api/air-quality/current propagates correlation headers and attaches tracking metadata", async () => {
+      const req = new NextRequest(
+        "http://localhost:3000/api/air-quality/current?lat=28.6139&lon=77.209",
+        {
+          headers: {
+            "x-correlation-id": "corr-aqi-route-test",
+          },
+        }
+      );
+
+      // Mock fetch
+      vi.spyOn(global, "fetch").mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          coord: { lon: 77.209, lat: 28.6139 },
+          list: [
+            {
+              main: { aqi: 2 },
+              components: { co: 100, no: 0, no2: 10, o3: 30, so2: 5, pm2_5: 25, pm10: 45, nh3: 1 },
+              dt: 1605182400,
+            },
+          ],
+        }),
+      } as unknown as Response);
+
+      process.env.OPENWEATHER_API_KEY = "test-route-key";
+
+      const res = await currentAQIHandler(req);
+      expect(res.status).toBe(200);
+      expect(res.headers.get(CORRELATION_ID_HEADER)).toBe("corr-aqi-route-test");
+
+      const json = await res.json();
+      expect(json.correlationId).toBe("corr-aqi-route-test");
+      expect(json.success).toBe(true);
+      expect(json.data.aqi).toBe(2);
     });
   });
 });

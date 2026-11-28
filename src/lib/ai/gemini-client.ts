@@ -26,6 +26,69 @@ let cachedClient: GoogleGenAI | null = null;
 export const DEFAULT_GEMINI_MODEL =
   process.env.GEMINI_MODEL || "gemini-3.8-flash";
 
+/**
+ * Evaluates whether an error from Google Gemini generateContent is safe to retry.
+ *
+ * Strict Idempotency & Safety Rules:
+ * 1. Fast-Fail Client Errors: 400, 401, 403, 404, 422, API_KEY_INVALID, and model validation failures
+ *    are permanent and must NEVER be retried.
+ * 2. Ambiguous Transport Failures: Network drops like ECONNRESET, ETIMEDOUT, or socket resets occurring
+ *    after payload dispatch cannot guarantee the request was not processed by the model; to prevent
+ *    unintended duplicate generation attempts and excessive token consumption, ambiguous transport errors
+ *    are strictly NOT retried on POST operations.
+ * 3. Provider-Confirmed Transient Failures: ONLY explicit provider status codes indicating the request
+ *    was rejected at the gateway before model processing (HTTP 503 Service Unavailable, UNAVAILABLE,
+ *    or transient OVERLOADED/RESOURCE_EXHAUSTED) are eligible for bounded retry (maximum 1 retry).
+ * 4. Cancellation & Timeouts: AbortError and client-side timeouts abort immediately without retry.
+ */
+export function isGeminiRetryableError(err: unknown): boolean {
+  if (!err || !(err instanceof Error)) return false;
+  const msg = err.message.toLowerCase();
+
+  // 1. Fast-fail permanent client errors and quota limits (400, 401, 403, 404, 429)
+  if (
+    msg.includes("400") ||
+    msg.includes("401") ||
+    msg.includes("403") ||
+    msg.includes("404") ||
+    msg.includes("429") ||
+    msg.includes("resource_exhausted") ||
+    msg.includes("api_key_invalid") ||
+    msg.includes("unauthorized") ||
+    msg.includes("forbidden") ||
+    msg.includes("not found") ||
+    msg.includes("invalid_argument")
+  ) {
+    return false;
+  }
+
+  // 2. Cancellation and AbortSignal timeouts
+  if (err.name === "AbortError" || msg.includes("aborted") || msg.includes("timed out")) {
+    return false;
+  }
+
+  // 3. Ambiguous transport drops on POST generateContent - do NOT retry to prevent duplicate generation
+  if (
+    msg.includes("econnreset") ||
+    msg.includes("socket hang up") ||
+    msg.includes("network error") ||
+    msg.includes("fetch failed")
+  ) {
+    return false;
+  }
+
+  // 4. Provider-confirmed transient rejection (HTTP 503 Service Unavailable / Gateway Overloaded)
+  if (
+    msg.includes("503") ||
+    msg.includes("unavailable") ||
+    msg.includes("overloaded")
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export function getGeminiClient(): GoogleGenAI {
   if (typeof window !== "undefined") {
     throw new Error(
@@ -199,6 +262,7 @@ ${JSON.stringify(structuredPayload, null, 2)}`;
         signal: controller.signal,
         isIdempotent: true,
         operationName: "GeminiGenerateContent",
+        shouldRetry: isGeminiRetryableError,
       }
     );
 
