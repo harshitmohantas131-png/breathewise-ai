@@ -73,6 +73,27 @@ export type ValidationStatus =
   | "validation_data_available"
   | "performance_evaluated";
 
+export type CPCBAveragingStatus =
+  | "eligible_24h_average"
+  | "official_cpcb_subindex_eligible"
+  | "ineligible_short_term"
+  | "ineligible_short_term_projection"
+  | "ineligible_insufficient_coverage"
+  | "ineligible_incompatible_period"
+  | "illustrative_benchmark_comparison";
+
+export type CPCBRegulatoryClassificationStatus =
+  | "official_cpcb_subindex_eligible"
+  | "ineligible_short_term_projection"
+  | "ineligible_insufficient_coverage"
+  | "illustrative_benchmark_comparison";
+
+export type AveragingPeriodType =
+  | "observed_24h_average"
+  | "projected_24h_average"
+  | "instantaneous"
+  | "short_term";
+
 export interface WeatherInfluenceData {
   source: string;
   freshness: "fresh" | "stale" | "historical";
@@ -293,6 +314,18 @@ export interface BacktestEvaluationWindow {
   exclusionReason?: string | null;
 }
 
+export interface PersistenceComparison {
+  persistenceMAE: number | null;
+  persistenceRMSE: number | null;
+  modelVsPersistence:
+    | "outperforms_persistence"
+    | "underperforms_persistence"
+    | "comparable_to_persistence"
+    | "insufficient_data";
+  skillScorePercent: number | null;
+  explanation: string;
+}
+
 export interface BacktestMetrics {
   pairedSampleCount: number;
   meanAbsoluteError: number | null;
@@ -303,6 +336,7 @@ export interface BacktestMetrics {
   hasSufficientValidationData: boolean;
   isPerformanceEvaluated: boolean;
   insufficientDataReason?: string | null;
+  persistenceComparison?: PersistenceComparison | null;
 }
 
 export interface HistoricalBacktestReport {
@@ -327,9 +361,15 @@ export interface HistoricalBacktestReport {
     endTimestamp: string | null;
     durationHours: number;
   };
+  samplingCadenceMinutes: number;
   cadenceToleranceMinutes: number;
   cadenceToleranceJustification: string;
+  matchingPolicy: string;
+  duplicateTargetPolicy: string;
+  unmatchedTargetPolicy: string;
+  tieBreakingPolicy: string;
   metrics: BacktestMetrics;
+  persistenceComparison?: PersistenceComparison | null;
   windows: BacktestEvaluationWindow[];
   provenanceDisclaimer: string;
   executedAt: string;

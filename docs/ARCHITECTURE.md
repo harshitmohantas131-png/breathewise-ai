@@ -1108,6 +1108,40 @@ Level 10.0.2 resolves remaining environmental benchmark, averaging-period, retro
   4. `performance_evaluated` ($N \ge 24$): Comprehensive sample depth across rolling-origin diurnal cycles.
 - **Sample Accounting:** Discloses total windows, eligible runs, paired evaluations, missing target observations, and excluded samples.
 
+---
+
+## 22. Level 10.0.3 — Final Predictive Release Certification & Regulatory Classification Integrity
+
+Level 10.0.3 certifies the predictive subsystem for final release with rigorous regulatory alignment, one-to-one target matching, persistence baseline benchmarking, and strict non-certification disclosures:
+
+### 22.1 CPCB Regulatory Completeness Correction
+- **CPCB Statutory Standard (16 Hours):** Conforms strictly to CPCB's published NAQI methodology (`https://airquality.cpcb.gov.in/ccr_docs/How_AQI_Calculated.pdf`), which requires a statutory minimum of 16 valid hourly observations for individual pollutant sub-index calculation.
+- **BreatheWiseAI Conservative Quality-Control Threshold (18 Hours):** Retains a stricter 18-hour (75% coverage) application completeness threshold for certified reporting, clearly distinguishing:
+  1. CPCB statutory minimum (16 hours).
+  2. BreatheWiseAI conservative quality-control threshold (18 hours).
+  3. Separate 3-pollutant composite AQI requirement (monitoring of $\ge 3$ criteria pollutants including PM2.5 or PM10).
+- **Explicit Accounting Metadata:** Exposes `cpcbMinimumObservations: 16`, `applicationMinimumObservations: 18`, `observedObservationCount`, `isCpcbMinimumDataRequirementSatisfied`, and `isApplicationCompletenessRequirementSatisfied`.
+- **Deduplication & Missing Data Policy:** De-duplicates telemetry sharing identical timestamps, excludes out-of-window and invalid values, and strictly prohibits fabricating, interpolating, or imputing missing hours.
+
+### 22.2 Strict Observed vs Projected Classification Separation
+- **Observed 24-Hour Average:** Evaluated exclusively on genuine historical observations with timestamp boundary validation and data completeness checks (`regulatoryClassificationStatus: "official_cpcb_subindex_eligible"`).
+- **Projected 24-Hour Average:** Identified as model-derived; preserves projection horizon and model provenance (`averagingPeriodType: "projected_24h_average"`).
+- **Non-Regulatory Projections:** Projections can NEVER acquire official CPCB sub-index eligibility (`isOfficialCPCBSubIndexEligible: false`). Comparisons against CPCB breakpoints are labeled `cpcbEligibilityStatus: "illustrative_benchmark_comparison"`.
+- **Mutually Exclusive Status Hierarchy:** Guarantees machine-readable separation across `observed_24h_average`, `projected_24h_average`, `official_cpcb_subindex_eligible`, `ineligible_short_term_projection`, `ineligible_insufficient_coverage`, and `illustrative_benchmark_comparison`.
+
+### 22.3 Deterministic One-to-One Target Matching
+- **Double-Counting Elimination:** In rolling-origin backtesting, candidate observations within cadence tolerance ($\pm 45$ min) are matched using nearest temporal distance with deterministic tie-breaking on earliest timestamp.
+- **Unique Assignment Invariant:** Once an observation is claimed by an evaluation target window, it is recorded in `matchedObservationIds` and cannot be claimed by any other target window, preventing overlapping tolerance windows from artificially inflating paired sample counts.
+
+### 22.4 Persistence Baseline Benchmark Comparison
+- **Benchmark Evaluation:** Compares the deterministic trend model against the persistence baseline ($y_{t+h} = y_t$) over the exact same target windows and matching tolerance.
+- **Skill Score & Error Metrics:** Reports `persistenceMAE`, `persistenceRMSE`, `modelVsPersistence` (`outperforms_persistence`, `underperforms_persistence`, `comparable_to_persistence`), and relative forecast skill score percentage.
+
+### 22.5 Non-Certification & Sample-Depth Disclosures
+- **Application Sample-Depth Category:** `performance_evaluated` ($N \ge 24$) indicates only that the application-defined sample-depth threshold has been met.
+- **Strict Non-Certification Language:** Prominently discloses on API routes, reports, and UI dashboards that $N \ge 24$ does NOT imply proven forecasting skill, statistical significance, operational reliability, certified forecast accuracy, or guaranteed future performance.
+
+
 
 
 

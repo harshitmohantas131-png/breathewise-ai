@@ -710,10 +710,10 @@ export function PredictiveDashboardShell() {
             <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
               <span className="text-muted-foreground block text-[11px]">Paired Evaluations</span>
               <span className="text-lg font-extrabold text-foreground">{backtestReport.pairedSampleCount}</span>
-              <span className="text-[10px] text-muted-foreground block">Ground-truth matched</span>
+              <span className="text-[10px] text-muted-foreground block">One-to-one matched</span>
             </div>
             <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
-              <span className="text-muted-foreground block text-[11px]">Mean Absolute Error</span>
+              <span className="text-muted-foreground block text-[11px]">Model MAE</span>
               <span className="text-lg font-extrabold text-foreground">
                 {backtestReport.metrics.meanAbsoluteError != null
                   ? `${backtestReport.metrics.meanAbsoluteError} µg/m³`
@@ -724,14 +724,16 @@ export function PredictiveDashboardShell() {
               </span>
             </div>
             <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
-              <span className="text-muted-foreground block text-[11px]">Root Mean Square Error</span>
+              <span className="text-muted-foreground block text-[11px]">Persistence Baseline MAE</span>
               <span className="text-lg font-extrabold text-foreground">
-                {backtestReport.metrics.rootMeanSquareError != null
-                  ? `${backtestReport.metrics.rootMeanSquareError} µg/m³`
+                {backtestReport.persistenceComparison?.persistenceMAE != null
+                  ? `${backtestReport.persistenceComparison.persistenceMAE} µg/m³`
                   : "Withheld (N < 3)"}
               </span>
               <span className="text-[10px] text-muted-foreground block">
-                {backtestReport.metrics.hasSufficientValidationData ? "Penalizes large errors" : "Insufficient sample size"}
+                {backtestReport.persistenceComparison?.modelVsPersistence
+                  ? backtestReport.persistenceComparison.modelVsPersistence.replace(/_/g, " ")
+                  : "Benchmark y_{t+h} = y_t"}
               </span>
             </div>
             <div className="p-3 rounded-lg bg-muted/40 border border-border/50">
@@ -743,11 +745,24 @@ export function PredictiveDashboardShell() {
             </div>
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1">
-            <p className="font-semibold text-charcoal-800">Validation Status Note:</p>
+          {backtestReport.persistenceComparison?.skillScorePercent != null && (
+            <div className="p-2.5 rounded-lg bg-forest-50 border border-forest-200 text-xs text-forest-900 flex items-center justify-between">
+              <span className="font-semibold">Persistence Benchmark Comparison:</span>
+              <span className="font-mono font-bold">
+                Forecast Skill Score: {backtestReport.persistenceComparison.skillScorePercent > 0 ? "+" : ""}
+                {backtestReport.persistenceComparison.skillScorePercent}% vs Persistence
+              </span>
+            </div>
+          )}
+
+          <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5">
+            <p className="font-semibold text-charcoal-800">Validation Status & Matching Policy:</p>
             <p>{backtestReport.validationStatusDescription}</p>
             <p className="text-[11px] text-muted-foreground">
-              Cadence Matching: {backtestReport.cadenceToleranceJustification}
+              Cadence Matching: {backtestReport.cadenceToleranceJustification} (Policy: One-to-one unique target matching; earliest observation tie-breaking).
+            </p>
+            <p className="text-[10px] text-amber-800 bg-amber-50 p-2 rounded border border-amber-200">
+              <strong>Sample-Depth Disclosure:</strong> Statuses reflect sample count thresholds only. Even when &apos;performance_evaluated&apos; (N &ge; 24), this does NOT imply proven forecasting skill, statistical significance, operational reliability, guaranteed future performance, or certified forecast accuracy.
             </p>
           </div>
         </div>

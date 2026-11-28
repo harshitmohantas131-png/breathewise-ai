@@ -3,6 +3,7 @@ import {
   classifyUSEPAPM25Concentration,
   classifyCPCBPM25Concentration,
   validateCPCBAveragingPeriodEligibility,
+  validateOfficialCPCBCompositeEligibility,
   computeObserved24HourAverage,
   computeProjected24HourAverage,
 } from "@/lib/predictive/benchmark-registry";
@@ -577,6 +578,337 @@ describe("Level 10.0.2: Forecast Validation, Averaging-Period Integrity & Final 
 
       expect(cleanWin3?.predictedValue).not.toBeNull();
       expect(spikedWin3?.predictedValue).toBe(cleanWin3?.predictedValue);
+    });
+  });
+
+  describe("4. Level 10.0.3: Regulatory Classification, Target Matching & Persistence Benchmark", () => {
+    it("rigorously evaluates CPCB 15, 16, 17, 18, and 24 observation-count completeness boundaries", () => {
+      const baseTime = new Date("2026-11-25T12:00:00.000Z");
+
+      // 15 Observations: Below CPCB statutory minimum (< 16h)
+      const elig15 = validateCPCBAveragingPeriodEligibility({
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+        validHourlyReadings: 15,
+      });
+      expect(elig15.isEligible).toBe(false);
+      expect(elig15.isCpcbMinimumDataRequirementSatisfied).toBe(false);
+      expect(elig15.isApplicationCompletenessRequirementSatisfied).toBe(false);
+      expect(elig15.isOfficialCPCBSubIndexEligible).toBe(false);
+      expect(elig15.status).toBe("ineligible_insufficient_coverage");
+      expect(elig15.explanation).toContain("Below CPCB statutory minimum of 16 hours");
+
+      const obs15 = makeObservations(Array(15).fill(95), new Date(baseTime.getTime() - 15 * 3600 * 1000));
+      const calc15 = computeObserved24HourAverage(obs15, baseTime);
+      expect(calc15.isEligible).toBe(false);
+      expect(calc15.value).toBeNull();
+      expect(calc15.isCpcbMinimumDataRequirementSatisfied).toBe(false);
+      expect(calc15.isApplicationCompletenessRequirementSatisfied).toBe(false);
+      expect(calc15.limitation).toContain("Below CPCB statutory minimum of 16 hours");
+
+      // 16 Observations: CPCB statutory minimum met (>= 16h), but below application threshold (< 18h)
+      const elig16 = validateCPCBAveragingPeriodEligibility({
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+        validHourlyReadings: 16,
+      });
+      expect(elig16.isEligible).toBe(false);
+      expect(elig16.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(elig16.isApplicationCompletenessRequirementSatisfied).toBe(false);
+      expect(elig16.isOfficialCPCBSubIndexEligible).toBe(false);
+      expect(elig16.explanation).toContain("CPCB statutory minimum (>= 16 hours) is satisfied");
+
+      const obs16 = makeObservations(Array(16).fill(95), new Date(baseTime.getTime() - 16 * 3600 * 1000));
+      const calc16 = computeObserved24HourAverage(obs16, baseTime);
+      expect(calc16.isEligible).toBe(false);
+      expect(calc16.value).toBeNull();
+      expect(calc16.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(calc16.isApplicationCompletenessRequirementSatisfied).toBe(false);
+      expect(calc16.limitation).toContain("CPCB statutory minimum (>= 16 hours) is satisfied");
+
+      // 17 Observations: CPCB minimum met (16h), application threshold not met (< 18h)
+      const elig17 = validateCPCBAveragingPeriodEligibility({
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+        validHourlyReadings: 17,
+      });
+      expect(elig17.isEligible).toBe(false);
+      expect(elig17.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(elig17.isApplicationCompletenessRequirementSatisfied).toBe(false);
+
+      const obs17 = makeObservations(Array(17).fill(95), new Date(baseTime.getTime() - 17 * 3600 * 1000));
+      const calc17 = computeObserved24HourAverage(obs17, baseTime);
+      expect(calc17.isEligible).toBe(false);
+      expect(calc17.value).toBeNull();
+      expect(calc17.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(calc17.isApplicationCompletenessRequirementSatisfied).toBe(false);
+
+      // 18 Observations: Both CPCB statutory minimum (16h) and application threshold (18h) met
+      const elig18 = validateCPCBAveragingPeriodEligibility({
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+        validHourlyReadings: 18,
+      });
+      expect(elig18.isEligible).toBe(true);
+      expect(elig18.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(elig18.isApplicationCompletenessRequirementSatisfied).toBe(true);
+      expect(elig18.isOfficialCPCBSubIndexEligible).toBe(true);
+      expect(elig18.regulatoryClassificationStatus).toBe("official_cpcb_subindex_eligible");
+
+      const obs18 = makeObservations(Array(18).fill(110), new Date(baseTime.getTime() - 18 * 3600 * 1000));
+      const calc18 = computeObserved24HourAverage(obs18, baseTime);
+      expect(calc18.isEligible).toBe(true);
+      expect(calc18.value).toBe(110);
+      expect(calc18.isCpcbMinimumDataRequirementSatisfied).toBe(true);
+      expect(calc18.isApplicationCompletenessRequirementSatisfied).toBe(true);
+      expect(calc18.cpcbEligibilityStatus).toBe("official_cpcb_subindex_eligible");
+
+      // 24 Observations: Full 24-hour diurnal coverage
+      const elig24 = validateCPCBAveragingPeriodEligibility({
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+        validHourlyReadings: 24,
+      });
+      expect(elig24.isEligible).toBe(true);
+      expect(elig24.coveragePercent).toBe(100);
+      expect(elig24.isOfficialCPCBSubIndexEligible).toBe(true);
+
+      const obs24 = makeObservations(Array(24).fill(120), new Date(baseTime.getTime() - 24 * 3600 * 1000));
+      const calc24 = computeObserved24HourAverage(obs24, baseTime);
+      expect(calc24.isEligible).toBe(true);
+      expect(calc24.value).toBe(120);
+      expect(calc24.coveragePercent).toBe(100);
+    });
+
+    it("verifies deduplication, out-of-window filtering, and invalid observation rejection in 24h average", () => {
+      const baseTime = new Date("2026-11-25T12:00:00.000Z");
+
+      // Construct a dataset with:
+      // - 18 valid observations inside window
+      // - 3 duplicate timestamps
+      // - 2 out-of-window observations (one too old, one in future)
+      // - 2 invalid negative/NaN observations
+      const validInside = makeObservations(Array(18).fill(80), new Date(baseTime.getTime() - 18 * 3600 * 1000));
+
+      const duplicates = [
+        { ...validInside[0], id: "dup-1" },
+        { ...validInside[1], id: "dup-2" },
+      ];
+
+      const outOfWindow = [
+        { ...validInside[0], id: "old-1", timestamp: new Date(baseTime.getTime() - 30 * 3600 * 1000).toISOString() },
+        { ...validInside[0], id: "fut-1", timestamp: new Date(baseTime.getTime() + 2 * 3600 * 1000).toISOString() },
+      ];
+
+      const invalids = [
+        { ...validInside[2], id: "neg-1", timestamp: new Date(baseTime.getTime() - 1000).toISOString(), value: -50 },
+        { ...validInside[3], id: "nan-1", timestamp: new Date(baseTime.getTime() - 2000).toISOString(), value: NaN },
+      ];
+
+      const mixedCohort = [...validInside, ...duplicates, ...outOfWindow, ...invalids];
+
+      const result = computeObserved24HourAverage(mixedCohort, baseTime);
+
+      expect(result.duplicateTimestampsCount).toBe(2);
+      expect(result.outOfWindowCount).toBe(2);
+      expect(result.invalidValuesCount).toBe(2);
+      expect(result.sampleCount).toBe(18);
+      expect(result.isEligible).toBe(true);
+      expect(result.value).toBe(80);
+    });
+
+    it("evaluates CPCB 3-pollutant composite AQI eligibility mandate", () => {
+      // Single pollutant (PM2.5 only): Ineligible for composite AQI
+      const single = validateOfficialCPCBCompositeEligibility(["PM2.5"]);
+      expect(single.isEligibleForCompositeAqi).toBe(false);
+      expect(single.monitoredCount).toBe(1);
+      expect(single.hasParticulateMatter).toBe(true);
+
+      // Two pollutants (PM2.5 + NO2): Ineligible for composite AQI
+      const double = validateOfficialCPCBCompositeEligibility(["PM2.5", "NO2"]);
+      expect(double.isEligibleForCompositeAqi).toBe(false);
+      expect(double.monitoredCount).toBe(2);
+
+      // Three pollutants without PM (SO2 + NO2 + CO): Ineligible because PM is mandatory
+      const noPM = validateOfficialCPCBCompositeEligibility(["SO2", "NO2", "CO"]);
+      expect(noPM.isEligibleForCompositeAqi).toBe(false);
+      expect(noPM.hasParticulateMatter).toBe(false);
+
+      // Three pollutants with PM2.5 (PM2.5 + NO2 + SO2): ELIGIBLE
+      const eligiblePM25 = validateOfficialCPCBCompositeEligibility(["PM2.5", "NO2", "SO2"]);
+      expect(eligiblePM25.isEligibleForCompositeAqi).toBe(true);
+      expect(eligiblePM25.hasParticulateMatter).toBe(true);
+
+      // Three pollutants with PM10 (PM10 + NO2 + O3): ELIGIBLE
+      const eligiblePM10 = validateOfficialCPCBCompositeEligibility(["PM10", "NO2", "O3"]);
+      expect(eligiblePM10.isEligibleForCompositeAqi).toBe(true);
+    });
+
+    it("guarantees model projections can NEVER acquire official CPCB sub-index eligibility", () => {
+      // 1. Projected 24-hour average from time-integrated trajectory
+      const proj24 = computeProjected24HourAverage({
+        baselineValue: 120,
+        slopePerHour: 1.5,
+        dampingFactor: 0.5,
+        horizonHours: 24,
+      });
+      expect(proj24.isEligible).toBe(true);
+      expect(proj24.isOfficialCPCBSubIndexEligible).toBe(false);
+      expect(proj24.averagingPeriodType).toBe("projected_24h_average");
+      expect(proj24.cpcbEligibilityStatus).toBe("illustrative_benchmark_comparison");
+      expect(proj24.calculationMethod).toContain("illustrative model projection; not an official CPCB sub-index");
+
+      // 2. Projected classification against CPCB breakpoints
+      const cpcbClass = classifyCPCBPM25Concentration(140, {
+        isProjected: true,
+        averagingPeriod: "24h",
+        is24HourAverage: true,
+      });
+      expect(cpcbClass.category).toBe("very_poor");
+      expect(cpcbClass.isOfficialCpcbSubIndexEligible).toBe(false);
+      expect(cpcbClass.is24HourStandardCompliant).toBe(false);
+      expect(cpcbClass.cpcbEligibilityStatus).toBe("illustrative_benchmark_comparison");
+      expect(cpcbClass.regulatoryClassificationStatus).toBe("illustrative_benchmark_comparison");
+      expect(cpcbClass.eligibilityNote).toContain("illustrative comparison only");
+
+      // 3. Short-term forecast (< 24h)
+      const proj6 = computeProjected24HourAverage({
+        baselineValue: 120,
+        slopePerHour: 1.5,
+        dampingFactor: 0.85,
+        horizonHours: 6,
+      });
+      expect(proj6.isEligible).toBe(false);
+      expect(proj6.isOfficialCPCBSubIndexEligible).toBe(false);
+      expect(proj6.cpcbEligibilityStatus).toBe("ineligible_short_term_projection");
+    });
+
+    it("enforces deterministic one-to-one target matching across adjacent evaluation windows", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+
+      // Create initial training span of 4 observations (t=0..3h) with matching station and scale
+      const trainingObs = makeObservations([50, 52, 54, 56], baseTime, {
+        geographicReference: "Delhi Central",
+        scale: "CAAQMS",
+      });
+
+      // Origin 1 at t=3h has target at t=9h (3h + 6h horizon)
+      // Origin 2 at t=4h has target at t=10h (4h + 6h horizon)
+      // Insert ONLY ONE observation at t=9h30m (which falls in the ±45m tolerance of BOTH 9h and 10h!)
+      const targetTime1 = new Date(baseTime.getTime() + 9 * 3600 * 1000);
+      const ambiguousObs = [
+        {
+          id: "obs-ambiguous",
+          timestamp: new Date(targetTime1.getTime() + 30 * 60 * 1000).toISOString(), // 9:30
+          value: 75,
+          unit: "µg/m³",
+          pollutant: "PM2.5",
+          scale: "CAAQMS",
+          methodology: "regulatory_reference_station",
+          dataFreshness: "historical" as const,
+          geographicReference: "Delhi Central",
+        },
+      ];
+
+      const cohort = [...trainingObs, ...ambiguousObs];
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi Central",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: cohort,
+        options: { stepHours: 1, targetToleranceMinutes: 45 },
+      });
+
+      // Window 1 (eval at 3h, target 9h): distance to 9:30 is 30m <= 45m. It should match obs-ambiguous!
+      const win1 = report.windows.find((w) => w.windowIndex === 1);
+      expect(win1?.hasActualObservation).toBe(true);
+      expect(win1?.actualValue).toBe(75);
+
+      // Window 2 (eval at 4h, target 10h): distance to 9:30 is 30m <= 45m.
+      // BUT obs-ambiguous was already claimed by Window 1!
+      // Invariant: Window 2 MUST NOT silently reuse obs-ambiguous!
+      const win2 = report.windows.find((w) => w.windowIndex === 2);
+      expect(win2?.hasActualObservation).toBe(false);
+      expect(win2?.exclusionReason).toContain("missing or already matched");
+
+      // Verify that total paired samples is exactly 1, NOT 2!
+      expect(report.pairedSampleCount).toBe(1);
+    });
+
+    it("evaluates persistence baseline benchmark and computes comparative metrics", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+      // 18 sequential hourly observations allowing paired rolling-origin backtests
+      const values = [50, 52, 54, 56, 58, 60, 62, 64, 66, 68, 70, 72, 74, 76, 78, 80, 82, 84];
+      const obs = makeObservations(values, baseTime);
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi Central",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: obs,
+        options: { stepHours: 1, minPairedSamplesForMetrics: 3 },
+      });
+
+      expect(report.metrics.hasSufficientValidationData).toBe(true);
+      expect(report.metrics.meanAbsoluteError).not.toBeNull();
+      expect(report.metrics.persistenceComparison).not.toBeNull();
+
+      const persComp = report.metrics.persistenceComparison!;
+      expect(persComp.persistenceMAE).not.toBeNull();
+      expect(persComp.persistenceRMSE).not.toBeNull();
+      expect(["outperforms_persistence", "underperforms_persistence", "comparable_to_persistence"]).toContain(
+        persComp.modelVsPersistence
+      );
+      expect(persComp.explanation).toContain("Retrospective evaluation against persistence baseline");
+    });
+
+    it("explicitly returns insufficient_historical_data_for_performance_evaluation when dataset is empty", () => {
+      const emptyReport = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi Central",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: [],
+      });
+
+      expect(emptyReport.validationStatus).toBe("insufficient_validation_data");
+      expect(emptyReport.pairedSampleCount).toBe(0);
+      expect(emptyReport.metrics.hasSufficientValidationData).toBe(false);
+      expect(emptyReport.metrics.insufficientDataReason).toContain(
+        "insufficient_historical_data_for_performance_evaluation"
+      );
+      expect(emptyReport.persistenceComparison).toBeNull();
+    });
+
+    it("enforces that performance_evaluated at N >= 24 does NOT imply accuracy certification", () => {
+      const baseTime = new Date("2026-11-20T00:00:00.000Z");
+      // Generate 40 sequential observations allowing >= 24 paired evaluations
+      const values = Array(40)
+        .fill(0)
+        .map((_, i) => 50 + (i % 10) * 2);
+      const obs = makeObservations(values, baseTime);
+
+      const report = HistoricalBacktestingEngine.runBacktest({
+        locationId: "loc-delhi",
+        geographicReference: "Delhi Central",
+        pollutant: "PM2.5",
+        horizon: "6h",
+        observations: obs,
+        options: { stepHours: 1 },
+      });
+
+      expect(report.pairedSampleCount).toBeGreaterThanOrEqual(24);
+      expect(report.validationStatus).toBe("performance_evaluated");
+      expect(report.metrics.isPerformanceEvaluated).toBe(true);
+
+      // Verify strict non-certification disclosure
+      const desc = report.validationStatusDescription;
+      expect(desc).toContain("Application sample-depth threshold met");
+      expect(desc).toContain("does NOT imply proven forecasting skill");
+      expect(desc).toContain("certified forecast accuracy");
     });
   });
 });

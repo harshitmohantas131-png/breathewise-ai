@@ -34,7 +34,8 @@ describe("Level 10.0: Predictive Air Quality & Risk Intelligence Subsystem", () 
     intervalHours = 1,
     overrides?: Partial<ObservationDataPoint>
   ): ObservationDataPoint[] => {
-    const baseTime = new Date("2026-11-27T00:00:00.000Z").getTime();
+    // Anchor to 6 hours before now so telemetry is consistently fresh regardless of run date
+    const baseTime = Date.now() - 6 * 3600 * 1000;
     return values.map((val, idx) => {
       const timeMs = baseTime + (startHour + idx * intervalHours) * 3600 * 1000;
       return createObs({
