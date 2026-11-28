@@ -3,6 +3,7 @@ import { AssistantChatRequestSchema } from "@/lib/validation/assistant-schema";
 import { getTrustedAirQualityContext } from "@/lib/ai/air-quality-context";
 import { generateAssistantResponse } from "@/lib/ai/gemini-client";
 import { assistantRateLimiter, extractClientIp } from "@/lib/security/rate-limiter";
+import { getCorrelationId, withCorrelationHeaders } from "@/lib/observability/correlation";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -11,6 +12,8 @@ export const runtime = "nodejs";
 const MAX_PAYLOAD_BYTES = 32 * 1024;
 
 export async function POST(request: NextRequest) {
+  const correlationId = getCorrelationId(request.headers);
+
   try {
     // 1. Enforce payload size limit via Content-Length header (if present)
     const contentLength = request.headers.get("content-length");
@@ -19,8 +22,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Request payload too large. Maximum permitted size is 32 KB.",
           code: "PAYLOAD_TOO_LARGE",
+          correlationId,
         },
-        { status: 413 }
+        {
+          status: 413,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -34,8 +41,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Failed to read request body stream.",
           code: "STREAM_READ_ERROR",
+          correlationId,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -45,8 +56,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Request payload too large. Maximum permitted size is 32 KB.",
           code: "PAYLOAD_TOO_LARGE",
+          correlationId,
         },
-        { status: 413 }
+        {
+          status: 413,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -59,12 +74,16 @@ export async function POST(request: NextRequest) {
           error: "Rate limit exceeded. Please wait before sending another inquiry.",
           code: "RATE_LIMITED",
           resetMs: rateResult.resetMs,
+          correlationId,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": Math.ceil(rateResult.resetMs / 1000).toString(),
-          },
+          headers: withCorrelationHeaders(
+            {
+              "Retry-After": Math.ceil(rateResult.resetMs / 1000).toString(),
+            },
+            correlationId
+          ),
         }
       );
     }
@@ -78,8 +97,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Malformed JSON payload in request body.",
           code: "INVALID_JSON",
+          correlationId,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -90,8 +113,12 @@ export async function POST(request: NextRequest) {
           error: "Invalid request parameters.",
           details: validation.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`),
           code: "INVALID_INPUT",
+          correlationId,
         },
-        { status: 400 }
+        {
+          status: 400,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -125,12 +152,16 @@ export async function POST(request: NextRequest) {
           structuredResponse: assistantResult.structuredResponse,
           contextSnapshot,
         },
+        correlationId,
       },
       {
         status: 200,
-        headers: {
-          "Cache-Control": "no-store, max-age=0",
-        },
+        headers: withCorrelationHeaders(
+          {
+            "Cache-Control": "no-store, max-age=0",
+          },
+          correlationId
+        ),
       }
     );
   } catch (err: unknown) {
@@ -142,8 +173,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Gemini AI Assistant is not configured. GEMINI_API_KEY is missing in server environment.",
           code: "CONFIG_ERROR",
+          correlationId,
         },
-        { status: 500 }
+        {
+          status: 500,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -153,8 +188,12 @@ export async function POST(request: NextRequest) {
         {
           error: "AI Assistant request timed out. Upstream services are experiencing latency.",
           code: "TIMEOUT_ERROR",
+          correlationId,
         },
-        { status: 504 }
+        {
+          status: 504,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -164,8 +203,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Gemini API authentication failed. Verify server GEMINI_API_KEY.",
           code: "AUTH_ERROR",
+          correlationId,
         },
-        { status: 502 }
+        {
+          status: 502,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -175,8 +218,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Gemini API upstream rate limit reached. Please retry in a few moments.",
           code: "UPSTREAM_RATE_LIMITED",
+          correlationId,
         },
-        { status: 429 }
+        {
+          status: 429,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -190,8 +237,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Configured Gemini model is not found or unsupported by the API.",
           code: "MODEL_NOT_FOUND",
+          correlationId,
         },
-        { status: 502 }
+        {
+          status: 502,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -201,8 +252,12 @@ export async function POST(request: NextRequest) {
         {
           error: "Assistant generated an invalid structured response. Please retry.",
           code: "MODEL_PARSE_ERROR",
+          correlationId,
         },
-        { status: 502 }
+        {
+          status: 502,
+          headers: withCorrelationHeaders(undefined, correlationId),
+        }
       );
     }
 
@@ -211,8 +266,12 @@ export async function POST(request: NextRequest) {
       {
         error: "An unexpected error occurred while processing the assistant request.",
         code: "INTERNAL_ERROR",
+        correlationId,
       },
-      { status: 500 }
+      {
+        status: 500,
+        headers: withCorrelationHeaders(undefined, correlationId),
+      }
     );
   }
 }

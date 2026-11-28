@@ -27,12 +27,31 @@ export interface LogEntry {
 
 // Keys matching these patterns (case-insensitive) are strictly redacted
 const SENSITIVE_KEY_PATTERN =
-  /^(?:password|token|secret|authorization|cookie|apikey|api_key|gemini_api_key|openweather_api_key|session|credential|salt|password_hash|token_hash|email|coordinates|latitude|longitude|lat|lon)$/i;
+  /^(?:password|token|secret|authorization|cookie|apikey|api_key|gemini_api_key|openweather_api_key|session|session_token|sessiontoken|auth_token|authtoken|access_token|accesstoken|refresh_token|refreshtoken|credential|salt|password_hash|token_hash|email|user_email|useremail|coordinates|latitude|longitude|lat|lon|postal_code|postalcode|address|prompt|raw_prompt|rawprompt|user_prompt|userprompt|user_message|usermessage)$/i;
 
 // String values matching known secret formats are redacted
-const BEARER_PATTERN = /^Bearer\s+[A-Za-z0-9_\-\.=]+/i;
-const JWT_PATTERN = /^eyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/;
+const BEARER_PATTERN = /Bearer\s+[A-Za-z0-9_\-\.=]+/gi;
+const JWT_PATTERN = /eyJ[A-Za-z0-9_\-]+\.eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+/g;
+const GEMINI_KEY_PATTERN = /AIza[0-9A-Za-z\-_]{35}/g;
+const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
 const HEX_SECRET_PATTERN = /^[a-fA-F0-9]{32,}$/;
+
+/**
+ * Scrubs known secret patterns from string values.
+ */
+export function sanitizeStringValues(str: string): string {
+  if (!str || typeof str !== "string") return str;
+
+  if (HEX_SECRET_PATTERN.test(str.trim())) {
+    return "[REDACTED]";
+  }
+
+  return str
+    .replace(BEARER_PATTERN, "Bearer [REDACTED]")
+    .replace(JWT_PATTERN, "[REDACTED_JWT]")
+    .replace(GEMINI_KEY_PATTERN, "[REDACTED_API_KEY]")
+    .replace(EMAIL_PATTERN, "[REDACTED_EMAIL]");
+}
 
 /**
  * Recursively redacts sensitive keys and secret value patterns in data structures.
@@ -43,10 +62,7 @@ export function redactSensitiveData<T>(input: T, depth = 0): T {
   }
 
   if (typeof input === "string") {
-    if (BEARER_PATTERN.test(input) || JWT_PATTERN.test(input) || HEX_SECRET_PATTERN.test(input)) {
-      return "[REDACTED]" as unknown as T;
-    }
-    return input;
+    return sanitizeStringValues(input) as unknown as T;
   }
 
   if (Array.isArray(input)) {
@@ -129,22 +145,24 @@ export class StructuredLogger {
     if (err instanceof Error) {
       errorDetails = {
         name: err.name,
-        message: err.message,
+        message: sanitizeStringValues(err.message),
         code: (err as { code?: string }).code,
       };
     } else if (err && typeof err === "object") {
       errorDetails = {
         name: "UnknownError",
-        message: String((err as { message?: unknown }).message || "An error occurred"),
+        message: sanitizeStringValues(String((err as { message?: unknown }).message || "An error occurred")),
       };
     }
+
+    const safeCorrelationId = meta?.correlationId ? sanitizeStringValues(meta.correlationId).replace(/[\r\n]/g, "") : undefined;
 
     const entry: LogEntry = {
       timestamp: new Date().toISOString(),
       level: "error",
       service: this.serviceName,
-      correlationId: meta?.correlationId,
-      message,
+      correlationId: safeCorrelationId,
+      message: sanitizeStringValues(message),
       context: meta?.context ? redactSensitiveData(meta.context) : undefined,
       durationMs: meta?.durationMs,
       error: errorDetails,

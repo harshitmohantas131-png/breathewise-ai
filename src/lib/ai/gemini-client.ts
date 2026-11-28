@@ -5,11 +5,9 @@ import {
   StructuredAssistantResponseOutput,
 } from "@/lib/validation/assistant-schema";
 import { BREATHEWISE_ASSISTANT_SYSTEM_PROMPT } from "@/lib/ai/system-prompts";
-import {
-  formatContextObjectForPrompt,
-  formatContextForPrompt,
-} from "@/lib/ai/air-quality-context";
+import { formatContextObjectForPrompt } from "@/lib/ai/air-quality-context";
 import { EnvironmentalContextSnapshot, UserPreferences } from "@/types/assistant";
+import { withBoundedRetry } from "@/lib/observability/resilience";
 
 /**
  * Server-side Google Gemini API client and assistant generation service.
@@ -177,19 +175,32 @@ You are provided with a structured JSON document containing "trusted_environment
 INPUT_DOCUMENT:
 ${JSON.stringify(structuredPayload, null, 2)}`;
 
-    // 2. Call Gemini via official @google/genai SDK
-    const response = await client.models.generateContent({
-      model,
-      contents: prompt,
-      config: {
-        systemInstruction: BREATHEWISE_ASSISTANT_SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        responseSchema: assistantResponseSchema,
-        maxOutputTokens: 1500,
-        temperature: 0.3,
-        abortSignal: controller.signal,
+    // 2. Call Gemini via official @google/genai SDK with bounded retry
+    const response = await withBoundedRetry(
+      async () => {
+        return await client.models.generateContent({
+          model,
+          contents: prompt,
+          config: {
+            systemInstruction: BREATHEWISE_ASSISTANT_SYSTEM_PROMPT,
+            responseMimeType: "application/json",
+            responseSchema: assistantResponseSchema,
+            maxOutputTokens: 1500,
+            temperature: 0.3,
+            abortSignal: controller.signal,
+          },
+        });
       },
-    });
+      {
+        maxRetries: 1,
+        baseDelayMs: 300,
+        maxDelayMs: 2000,
+        maxCumulativeDurationMs: timeoutMs,
+        signal: controller.signal,
+        isIdempotent: true,
+        operationName: "GeminiGenerateContent",
+      }
+    );
 
     clearTimeout(timeoutId);
 

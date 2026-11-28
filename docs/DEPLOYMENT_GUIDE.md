@@ -99,11 +99,18 @@ Before deploying BreatheWiseAI to staging or production environments, verify eve
 
 ## 4. Database Persistence & Deployment Architecture
 
-### 4.1 The SQLite Serverless Reality Warning
+### 4.1 Explicit Deployment Classification: Ephemeral Serverless vs Persistent Container Runtimes
 
-> [!WARNING]
-> **Ephemeral Filesystem Limitation:**
-> In serverless platforms such as Vercel Serverless Functions, AWS Lambda, or Google Cloud Functions, the local container filesystem is **ephemeral, non-persistent, and read-only outside `/tmp`**. Any write to a local `./breathewise.db` file will be destroyed upon container termination, cold start, or horizontal scaling.
+> [!CAUTION]
+> **Production Architecture Classification:**
+> 1. **Ephemeral Serverless Runtimes (e.g., Default Vercel Serverless Functions, AWS Lambda, GCP Cloud Functions) are CLASSIFIED AS INCOMPATIBLE WITH PERSISTENT PRODUCTION WORKLOADS when using file-based SQLite.**
+>    - The container filesystem is ephemeral, non-persistent, and read-only outside `/tmp`.
+>    - Any SQLite database or WAL sidecar file written to `/tmp` is completely destroyed upon function termination, container cold start, or new deployment.
+>    - Multiple concurrent serverless function instances cannot coordinate SQLite WAL file locks across distinct virtual container environments, resulting in lock starvation (`SQLITE_BUSY`), database corruption, and silent data loss.
+> 2. **Single-Instance Persistent Container Hosting (e.g., Docker with persistent volume mount, AWS ECS with EBS, GCP Compute Engine, or Linux VPS) is the ONLY runtime certified for file-based SQLite persistence in production.**
+> 3. **Production Migration Path for Multi-Instance or Serverless Deployments:**
+>    - Transition to **managed PostgreSQL** (AWS RDS, Supabase, Neon) or **Turso libSQL distributed database** (`@libsql/client`).
+>    - The repository layer (`campaignRepository`, `interventionRepository`, `predictiveRepository`) strictly encapsulates SQL access, allowing database driver substitution without modifying UI, API routes, or business domain logic.
 
 ### 4.2 Approved Production Hosting Patterns
 

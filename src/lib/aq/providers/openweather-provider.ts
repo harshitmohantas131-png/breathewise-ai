@@ -27,6 +27,7 @@ import {
   CURRENT_AQI_TTL_MS,
   FORECAST_AQI_TTL_MS,
 } from "../cache";
+import { withBoundedRetry, isTransientError } from "@/lib/observability/resilience";
 
 export class OpenWeatherProvider implements IAirQualityProvider {
   readonly providerName = "OpenWeather";
@@ -52,63 +53,84 @@ export class OpenWeatherProvider implements IAirQualityProvider {
   }
 
   /**
-   * Safe fetch with AbortSignal timeout and sanitized error handling.
+   * Safe fetch with AbortSignal timeout, bounded retry resilience, and sanitized error handling.
    */
   private async fetchFromProvider(url: URL): Promise<unknown> {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
+    return withBoundedRetry(
+      async () => {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
 
-    try {
-      const response = await fetch(url.toString(), {
-        signal: controller.signal,
-        headers: {
-          Accept: "application/json",
-        },
-        cache: "no-store", // We manage deterministic application caching explicitly via airQualityCache
-      });
-
-      if (!response.ok) {
-        let errorDetails = `HTTP ${response.status}`;
         try {
-          const errBody = await response.json();
-          if (errBody && typeof errBody === "object" && "message" in errBody) {
-            errorDetails += `: ${errBody.message}`;
+          const response = await fetch(url.toString(), {
+            signal: controller.signal,
+            headers: {
+              Accept: "application/json",
+            },
+            cache: "no-store", // We manage deterministic application caching explicitly via airQualityCache
+          });
+
+          if (!response.ok) {
+            let errorDetails = `HTTP ${response.status}`;
+            try {
+              const errBody = await response.json();
+              if (errBody && typeof errBody === "object" && "message" in errBody) {
+                errorDetails += `: ${errBody.message}`;
+              }
+            } catch {
+              // If non-JSON body, keep status code
+            }
+
+            if (response.status === 401) {
+              throw new Error(
+                "[OpenWeatherProvider] Upstream authentication failed (HTTP 401). Verify that OPENWEATHER_API_KEY is valid and activated."
+              );
+            } else if (response.status === 429) {
+              throw new Error(
+                "[OpenWeatherProvider] Upstream rate limit exceeded (HTTP 429). Please retry later."
+              );
+            } else {
+              throw new Error(`[OpenWeatherProvider] Provider returned error: ${errorDetails}`);
+            }
           }
-        } catch {
-          // If non-JSON body, keep status code
-        }
 
-        if (response.status === 401) {
-          throw new Error(
-            "[OpenWeatherProvider] Upstream authentication failed (HTTP 401). Verify that OPENWEATHER_API_KEY is valid and activated."
-          );
-        } else if (response.status === 429) {
-          throw new Error(
-            "[OpenWeatherProvider] Upstream rate limit exceeded (HTTP 429). Please retry later."
-          );
-        } else {
-          throw new Error(`[OpenWeatherProvider] Provider returned error: ${errorDetails}`);
+          return await response.json();
+        } catch (err: unknown) {
+          if (err instanceof Error) {
+            if (err.name === "AbortError") {
+              throw new Error(
+                `[OpenWeatherProvider] Upstream request timed out after ${this.timeoutMs}ms.`
+              );
+            }
+            // Re-throw if already formatted
+            if (err.message.startsWith("[OpenWeatherProvider]")) {
+              throw err;
+            }
+            throw new Error(`[OpenWeatherProvider] Upstream communication failed: ${err.message}`);
+          }
+          throw new Error("[OpenWeatherProvider] Unexpected network error occurred.");
+        } finally {
+          clearTimeout(timeoutId);
         }
+      },
+      {
+        maxRetries: 2,
+        baseDelayMs: 200,
+        maxDelayMs: 1500,
+        maxCumulativeDurationMs: this.timeoutMs * 2,
+        isIdempotent: true,
+        operationName: "OpenWeatherFetch",
+        shouldRetry: (err) => {
+          if (
+            err instanceof Error &&
+            (err.name === "AbortError" || err.message.toLowerCase().includes("timed out"))
+          ) {
+            return false;
+          }
+          return isTransientError(err);
+        },
       }
-
-      return await response.json();
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        if (err.name === "AbortError") {
-          throw new Error(
-            `[OpenWeatherProvider] Upstream request timed out after ${this.timeoutMs}ms.`
-          );
-        }
-        // Re-throw if already formatted
-        if (err.message.startsWith("[OpenWeatherProvider]")) {
-          throw err;
-        }
-        throw new Error(`[OpenWeatherProvider] Upstream communication failed: ${err.message}`);
-      }
-      throw new Error("[OpenWeatherProvider] Unexpected network error occurred.");
-    } finally {
-      clearTimeout(timeoutId);
-    }
+    );
   }
 
   /**
